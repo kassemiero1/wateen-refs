@@ -99,3 +99,18 @@ To remove: `ares-install -d tv -r com.thekr.app`.
   service starts.
 - Messages are limited to 200 characters, request bodies to 16 KB.
 - Plain HTTP on the local network only — nothing is sent to the internet.
+
+## Results on the real TV (15 Dec 2026)
+
+TV: LG 65QNED86A6A, webOS 25 (SDK 10.3.2, firmware 33.31.75), wired LAN.
+
+| Question | Result |
+|---|---|
+| 1. Developer Mode on webOS 25 | **Yes.** Key fetched, `ares-device -i` connects. Session started at 999 h. |
+| 2. App installs, icon, full screen | **Yes.** Installed with `ares-install`, launches full screen. |
+| 3. Phone reaches the in-app server over Wi‑Fi | **Yes.** QR scanned on the phone, messages appear on the TV. All 8 checks green on build 0.0.2. |
+| 4. Developer Mode renewal | Open — session expires around 26 Jan 2027 unless extended in the Developer Mode app. |
+
+Lesson: on webOS, keep a reference to every `PalmServiceBridge` until its
+reply arrives. Build 0.0.1 dropped the first service reply and stayed on
+"starting…". `requiredACG: []` did not block calls to the app's own service.
