@@ -37,16 +37,23 @@ var state = {
   sseClients: []
 };
 
-/* ---------- keep the service alive while the app needs it ---------- */
+/* ---------- keep the service alive while the app needs it ----------
+ * Started only after the first 'start' call has been answered, so a refusal
+ * from the activity manager can never stop the service from replying. */
 var keepAliveActivity = null;
-try {
-  if (service.activityManager && typeof service.activityManager.create === 'function') {
-    service.activityManager.create('keepAlive', function (activity) {
-      keepAliveActivity = activity;
-    });
+var keepAliveRequested = false;
+function requestKeepAlive() {
+  if (keepAliveRequested) { return; }
+  keepAliveRequested = true;
+  try {
+    if (service.activityManager && typeof service.activityManager.create === 'function') {
+      service.activityManager.create('keepAlive', function (activity) {
+        keepAliveActivity = activity;
+      });
+    }
+  } catch (e) {
+    console.error('[thekr] keepAlive activity failed: ' + e.message);
   }
-} catch (e) {
-  console.error('[thekr] keepAlive activity failed: ' + e.message);
 }
 
 /* ---------- helpers ---------- */
@@ -232,14 +239,19 @@ function listen(port, done) {
 
 /* ---------- Luna methods called by the TV app ---------- */
 service.register('start', function (message) {
-  listen(FIRST_PORT, function (err) {
-    state.listenError = err ? err.message : null;
-    if (err) {
-      message.respond({ returnValue: false, errorText: err.message });
-    } else {
-      message.respond(statusPayload());
-    }
-  });
+  try {
+    listen(FIRST_PORT, function (err) {
+      state.listenError = err ? err.message : null;
+      if (err) {
+        message.respond({ returnValue: false, errorText: 'listen: ' + err.message });
+      } else {
+        message.respond(statusPayload());
+      }
+      requestKeepAlive();
+    });
+  } catch (e) {
+    message.respond({ returnValue: false, errorText: 'start threw: ' + e.message });
+  }
 });
 
 service.register('status', function (message) {

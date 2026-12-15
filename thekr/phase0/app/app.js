@@ -76,6 +76,9 @@
       try { msg = JSON.parse(raw); } catch (e) { msg = { returnValue: false, errorText: 'bad JSON' }; }
       onResponse(msg);
     };
+    // Keep every bridge referenced: an unreferenced PalmServiceBridge can be
+    // garbage-collected before its reply arrives, and the reply is then lost.
+    liveBridges.push(bridge);
     bridge.call(SERVICE_URI + method, JSON.stringify(params || {}));
     return bridge;
   }
@@ -124,9 +127,14 @@
     setCheck('bridge', 'ok', 'PalmServiceBridge');
     document.getElementById('mode').textContent = '';
     setCheck('service', 'wait', 'starting…');
+    var startAnswered = false;
+    setTimeout(function () {
+      if (!startAnswered) { setCheck('service', 'bad', 'no reply after 15 s'); }
+    }, 15000);
     luna('start', {}, function (res) {
+      startAnswered = true;
       if (!res.returnValue) {
-        setCheck('service', 'bad', res.errorText || 'start failed');
+        setCheck('service', 'bad', (res.errorCode !== undefined ? res.errorCode + ' ' : '') + (res.errorText || 'start failed'));
         return;
       }
       serviceInfo = res;
@@ -139,11 +147,11 @@
       }
       testLocalHttp(res.port, res.token);
       // Subscription keeps the service alive and delivers phone messages.
-      liveBridges.push(luna('events', { subscribe: true }, function (ev) {
+      luna('events', { subscribe: true }, function (ev) {
         if (ev.returnValue === false) { setCheck('subscribe', 'bad', ev.errorText || 'error'); return; }
         if (ev.subscribed) { setCheck('subscribe', 'ok', 'Luna subscription'); }
         if (ev.event && ev.event.type === 'message') { showMessage(ev.event.message); }
-      }));
+      });
     });
   }
 

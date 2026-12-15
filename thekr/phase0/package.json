@@ -1,6 +1,6 @@
 {
   "name": "thekr-phase0",
-  "version": "0.0.1",
+  "version": "0.0.2",
   "private": true,
   "description": "Thekr Phase 0 feasibility test for LG webOS TVs",
   "scripts": {
