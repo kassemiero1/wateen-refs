@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>Thekr</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="screen">
+    <header class="top">
+      <div class="brand">
+        <div class="brand-ar">ذكر</div>
+        <div class="brand-en">Thekr · Phase 0 test</div>
+      </div>
+      <div class="clock">
+        <div id="time" class="time">--:--:--</div>
+        <div id="date" class="date"></div>
+      </div>
+    </header>
+
+    <main class="grid">
+      <section class="panel checks">
+        <h2>نتائج الاختبار</h2>
+        <ul id="checks"></ul>
+        <p id="mode" class="mode"></p>
+      </section>
+
+      <section class="panel connect">
+        <h2>امسح الرمز بجوالك</h2>
+        <div id="qr" class="qr"><span class="qr-wait">بانتظار الخدمة…</span></div>
+        <div id="url" class="url"></div>
+        <p class="hint">يجب أن يكون الجوال على نفس شبكة الواي فاي</p>
+      </section>
+    </main>
+
+    <section class="panel message">
+      <div class="label">آخر رسالة من الجوال</div>
+      <div id="lastMessage" class="last">— لا توجد رسائل بعد —</div>
+    </section>
+
+    <footer class="foot">
+      <span id="uptime"></span>
+      <span id="platform"></span>
+    </footer>
+  </div>
+  <script src="lib/qrcode.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

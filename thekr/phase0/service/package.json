@@ -1,0 +1,6 @@
+{
+  "name": "com.thekr.app.service",
+  "version": "0.0.1",
+  "description": "Thekr local control service (Phase 0 test)",
+  "main": "service.js"
+}

@@ -1,0 +1,41 @@
+/* Phase 0 test screen. Not the final Thekr design. Sized for 1920x1080. */
+* { box-sizing: border-box; }
+html, body { margin: 0; width: 1920px; height: 1080px; overflow: hidden; background: #0f1714; color: #eef3ef;
+  font-family: "LG Smart UI", system-ui, Tahoma, "Segoe UI", sans-serif; }
+.screen { width: 1920px; height: 1080px; padding: 56px 72px; display: flex; flex-direction: column; gap: 28px; }
+
+.top { display: flex; justify-content: space-between; align-items: center; }
+.brand-ar { font-size: 96px; font-weight: 800; color: #d9b45a; line-height: 1; }
+.brand-en { font-size: 28px; color: #9db1a6; margin-top: 8px; direction: ltr; text-align: right; }
+.clock { text-align: left; }
+.time { font-size: 112px; font-weight: 700; direction: ltr; font-variant-numeric: tabular-nums; line-height: 1; }
+.date { font-size: 32px; color: #9db1a6; margin-top: 8px; }
+
+.grid { display: grid; grid-template-columns: 1.25fr 1fr; gap: 28px; flex: 1; min-height: 0; }
+.panel { background: #18231f; border: 2px solid #2a3a33; border-radius: 28px; padding: 32px 40px; }
+.panel h2 { margin: 0 0 12px; font-size: 38px; }
+
+#checks { list-style: none; margin: 0; padding: 0; }
+#checks li { display: flex; align-items: center; gap: 20px; font-size: 30px; padding: 5px 0; }
+#checks .icon { width: 48px; height: 48px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center;
+  font-size: 30px; font-weight: 800; flex: none; background: #2a3a33; color: #9db1a6; }
+#checks .ok .icon { background: #4fbf83; color: #0b1a12; }
+#checks .bad .icon { background: #e0645c; color: #200b09; }
+#checks .detail { color: #9db1a6; font-size: 24px; direction: ltr; margin-inline-start: auto; max-width: 520px;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mode { color: #d9b45a; font-size: 26px; margin: 16px 0 0; }
+
+.connect { display: flex; flex-direction: column; align-items: center; text-align: center; }
+.qr { width: 380px; height: 380px; background: #fff; border-radius: 20px; display: flex; align-items: center; justify-content: center; padding: 16px; }
+.qr svg { width: 100%; height: 100%; }
+.qr-wait { color: #333; font-size: 28px; }
+.url { font-size: 26px; direction: ltr; margin-top: 18px; color: #eef3ef; word-break: break-all; }
+.hint { color: #9db1a6; font-size: 26px; margin: 12px 0 0; }
+
+.message { display: flex; align-items: center; gap: 32px; padding: 24px 40px; }
+.message .label { color: #9db1a6; font-size: 28px; flex: none; }
+.last { font-size: 52px; font-weight: 700; color: #d9b45a; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.last.flash { animation: flash 1.2s ease-out; }
+@keyframes flash { from { color: #ffffff; } to { color: #d9b45a; } }
+
+.foot { display: flex; justify-content: space-between; color: #6f857a; font-size: 22px; direction: ltr; }

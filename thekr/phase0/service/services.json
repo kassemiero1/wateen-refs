@@ -1,0 +1,10 @@
+{
+  "id": "com.thekr.app.service",
+  "description": "Thekr local control service (Phase 0 test)",
+  "services": [
+    {
+      "name": "com.thekr.app.service",
+      "description": "Hosts the phone control page on the local network"
+    }
+  ]
+}

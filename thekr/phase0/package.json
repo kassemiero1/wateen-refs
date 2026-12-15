@@ -1,0 +1,16 @@
+{
+  "name": "thekr-phase0",
+  "version": "0.0.1",
+  "private": true,
+  "description": "Thekr Phase 0 feasibility test for LG webOS TVs",
+  "scripts": {
+    "vendor": "node tools/vendor.js",
+    "icons": "node tools/make-icons.js",
+    "package": "node tools/vendor.js && ares-package app service -o dist",
+    "test": "node test/service.test.js && node test/browser.test.js"
+  },
+  "devDependencies": {
+    "@webos-tools/cli": "3.2.6",
+    "qrcode-generator": "2.0.4"
+  }
+}
