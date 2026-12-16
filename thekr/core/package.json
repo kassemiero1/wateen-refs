@@ -1,0 +1,20 @@
+{
+  "name": "thekr-core",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Thekr shared core: prayer times, Umm al-Qura Hijri dates, prayer-state engine, settings. Runs on webOS, browsers and Node.",
+  "type": "module",
+  "main": "build/src/index.js",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test": "tsc -p tsconfig.json && node --test 'build/test/*.test.js'",
+    "test:tz": "tsc -p tsconfig.json && TZ=Asia/Riyadh node --test 'build/test/*.test.js' && TZ=America/Los_Angeles node --test 'build/test/*.test.js' && TZ=Pacific/Kiritimati node --test 'build/test/*.test.js'"
+  },
+  "dependencies": {
+    "adhan": "4.4.6"
+  },
+  "devDependencies": {
+    "typescript": "5.7.3",
+    "@types/node": "22.10.2"
+  }
+}
