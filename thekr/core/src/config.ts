@@ -1,0 +1,360 @@
+// Everything the mosque can change, in one object, plus the rules for changing it.
+// The TV app keeps the saved copy; the phone sends small "ops" that are checked here
+// before anything reaches the screen.
+
+import type { ContentItem, ContentKind } from './content.js';
+import { buildDaySchedule, type DaySchedule } from './schedule.js';
+import {
+  defaultSettings, validateOverride, validateSettings, pruneOverrides,
+  type Override, type PrayerId, type Settings, type ValidationError,
+} from './settings.js';
+import { DAY, isoDate, localEpochDay, parseIsoDate } from './time.js';
+
+export type ThemeId = 'mihrab' | 'sajjad' | 'jidar' | 'hajar';
+export const THEME_IDS: readonly ThemeId[] = ['mihrab', 'sajjad', 'jidar', 'hajar'];
+export const THEME_NAMES_AR: Record<ThemeId, string> = { mihrab: 'محراب', sajjad: 'سجّاد', jidar: 'جدار', hajar: 'حجر' };
+
+export interface Announcement {
+  id: string;
+  title: string;
+  text: string;
+  /** Show from this day (YYYY-MM-DD), inclusive. Empty = from now. */
+  startDate: string;
+  /** Show until this day, inclusive. Empty = no end. */
+  endDate: string;
+  enabled: boolean;
+  createdAt: number;
+}
+
+export interface MosqueInfo {
+  name: string;
+  subtitle: string;
+  /** Short line under the side column, e.g. "please silence your phone". */
+  notice: string;
+  /** Friday khutbah title and speaker, written by the mosque. Empty = not shown. */
+  khutbahTitle: string;
+  khatib: string;
+}
+
+export interface UrgentMessage { text: string; until: number }
+
+export interface DisplayConfig {
+  /** A fixed theme, or 'auto' = dayTheme from sunrise to maghrib, nightTheme otherwise. */
+  theme: ThemeId | 'auto';
+  dayTheme: ThemeId;
+  nightTheme: ThemeId;
+  numerals: 'arabic' | 'latin';
+  clock24: boolean;
+  showSeconds: boolean;
+  showLastThird: boolean;
+  /** Seconds each centre card stays before the next one. */
+  rotateSeconds: number;
+  weather: { enabled: boolean };
+}
+
+export interface SystemConfig {
+  /** When Developer Mode was last renewed on the TV (epoch ms), entered by hand. */
+  devModeRenewedAt: number | null;
+  pinHash: string | null;
+  pinSalt: string | null;
+  /** SHA-256 of phone session keys that passed the PIN. */
+  sessions: string[];
+  /** Random token in the QR link. Kept so a saved phone link keeps working. */
+  pairToken: string | null;
+  /** Added to the TV's clock when it is wrong and cannot be fixed on the TV. */
+  clockOffsetMs: number;
+}
+
+export interface ThekrConfig {
+  version: 1;
+  /** Goes up by one on every accepted change. The higher copy wins when TV and service meet. */
+  rev: number;
+  updatedAt: number;
+  settings: Settings;
+  mosque: MosqueInfo;
+  display: DisplayConfig;
+  announcements: Announcement[];
+  urgent: UrgentMessage | null;
+  content: ContentItem[];
+  overrides: Override[];
+  system: SystemConfig;
+}
+
+export function defaultConfig(): ThekrConfig {
+  return {
+    version: 1,
+    rev: 0,
+    updatedAt: 0,
+    settings: defaultSettings(),
+    mosque: { name: 'جامع الشيخ محمد بن عبدالعزيز الجميح', subtitle: 'الرياض', notice: '', khutbahTitle: '', khatib: '' },
+    display: {
+      theme: 'auto', dayTheme: 'jidar', nightTheme: 'sajjad',
+      numerals: 'arabic', clock24: false, showSeconds: true, showLastThird: true,
+      rotateSeconds: 20, weather: { enabled: true },
+    },
+    announcements: [],
+    urgent: null,
+    content: [],
+    overrides: [],
+    system: { devModeRenewedAt: null, pinHash: null, pinSalt: null, sessions: [], pairToken: null, clockOffsetMs: 0 },
+  };
+}
+
+/* ---------------- validation ---------------- */
+
+const CONTENT_KINDS: readonly ContentKind[] = ['ayah', 'hadith', 'dhikr', 'postPrayerAdhkar', 'reminder'];
+const isStr = (v: unknown, max: number): v is string => typeof v === 'string' && v.length <= max;
+const isBool = (v: unknown): v is boolean => typeof v === 'boolean';
+const isTheme = (v: unknown): v is ThemeId => THEME_IDS.includes(v as ThemeId);
+const okDate = (v: unknown) => v === '' || (typeof v === 'string' && parseIsoDate(v) !== null);
+
+export function validateAnnouncement(a: Announcement): ValidationError[] {
+  const e: ValidationError[] = [];
+  if (!isStr(a.id, 40) || !a.id) e.push({ path: 'id', message: 'Missing id' });
+  if (!isStr(a.title, 80)) e.push({ path: 'title', message: 'Title up to 80 characters' });
+  if (!isStr(a.text, 400)) e.push({ path: 'text', message: 'Text up to 400 characters' });
+  if (!(a.title.trim() || a.text.trim())) e.push({ path: 'text', message: 'Write a title or a text' });
+  if (!okDate(a.startDate)) e.push({ path: 'startDate', message: 'Date must be YYYY-MM-DD' });
+  if (!okDate(a.endDate)) e.push({ path: 'endDate', message: 'Date must be YYYY-MM-DD' });
+  if (a.startDate && a.endDate && a.endDate < a.startDate) e.push({ path: 'endDate', message: 'End is before start' });
+  if (!isBool(a.enabled)) e.push({ path: 'enabled', message: 'Must be true or false' });
+  return e;
+}
+
+export function validateContentItem(c: ContentItem): ValidationError[] {
+  const e: ValidationError[] = [];
+  if (!isStr(c.id, 40) || !c.id) e.push({ path: 'id', message: 'Missing id' });
+  if (!CONTENT_KINDS.includes(c.kind)) e.push({ path: 'kind', message: 'Unknown kind' });
+  if (!isStr(c.text, 1200) || !c.text.trim()) e.push({ path: 'text', message: 'Text is required (up to 1200 characters)' });
+  if (!isStr(c.source, 200)) e.push({ path: 'source', message: 'Source up to 200 characters' });
+  if (c.grading !== undefined && !isStr(c.grading, 80)) e.push({ path: 'grading', message: 'Grading up to 80 characters' });
+  return e;
+}
+
+export function validateDisplay(d: DisplayConfig): ValidationError[] {
+  const e: ValidationError[] = [];
+  if (!(d.theme === 'auto' || isTheme(d.theme))) e.push({ path: 'theme', message: 'Unknown theme' });
+  if (!isTheme(d.dayTheme)) e.push({ path: 'dayTheme', message: 'Unknown theme' });
+  if (!isTheme(d.nightTheme)) e.push({ path: 'nightTheme', message: 'Unknown theme' });
+  if (d.numerals !== 'arabic' && d.numerals !== 'latin') e.push({ path: 'numerals', message: 'arabic or latin' });
+  for (const k of ['clock24', 'showSeconds', 'showLastThird'] as const) if (!isBool(d[k])) e.push({ path: k, message: 'Must be true or false' });
+  if (!(Number.isInteger(d.rotateSeconds) && d.rotateSeconds >= 5 && d.rotateSeconds <= 300)) e.push({ path: 'rotateSeconds', message: '5 to 300 seconds' });
+  if (!d.weather || !isBool(d.weather.enabled)) e.push({ path: 'weather.enabled', message: 'Must be true or false' });
+  return e;
+}
+
+export function validateMosque(m: MosqueInfo): ValidationError[] {
+  if (!m || !isStr(m.name, 120) || !m.name.trim() || !isStr(m.subtitle, 120) || !isStr(m.notice, 300) || !isStr(m.khutbahTitle, 160) || !isStr(m.khatib, 80)) {
+    return [{ path: 'mosque', message: 'Name required (up to 120); notice up to 300; khutbah title up to 160; speaker up to 80' }];
+  }
+  return [];
+}
+
+/** Checks a whole config (used when a saved copy is loaded). */
+export function validateConfig(c: ThekrConfig): ValidationError[] {
+  const e: ValidationError[] = [];
+  const pre = (p: string, list: ValidationError[]) => list.forEach((x) => e.push({ path: `${p}.${x.path}`, message: x.message }));
+  if (!c || c.version !== 1) return [{ path: 'version', message: 'Unknown config version' }];
+  if (!Number.isInteger(c.rev) || c.rev < 0) e.push({ path: 'rev', message: 'Bad revision' });
+  pre('settings', validateSettings(c.settings));
+  if (validateMosque(c.mosque).length) e.push({ path: 'mosque', message: 'Bad mosque fields' });
+  pre('display', validateDisplay(c.display));
+  if (!Array.isArray(c.announcements) || c.announcements.length > 50) e.push({ path: 'announcements', message: 'Up to 50 announcements' });
+  else c.announcements.forEach((a, i) => pre(`announcements.${i}`, validateAnnouncement(a)));
+  if (c.urgent !== null && !(c.urgent && isStr(c.urgent.text, 300) && Number.isFinite(c.urgent.until))) e.push({ path: 'urgent', message: 'Bad urgent message' });
+  if (!Array.isArray(c.content) || c.content.length > 300) e.push({ path: 'content', message: 'Up to 300 items' });
+  else c.content.forEach((it, i) => pre(`content.${i}`, validateContentItem(it)));
+  if (!Array.isArray(c.overrides) || c.overrides.length > 60) e.push({ path: 'overrides', message: 'Up to 60 overrides' });
+  else c.overrides.forEach((o, i) => pre(`overrides.${i}`, validateOverride(o)));
+  const s = c.system;
+  if (!s || !Array.isArray(s.sessions) || !Number.isFinite(s.clockOffsetMs)) e.push({ path: 'system', message: 'Bad system block' });
+  return e;
+}
+
+/** Loads a saved copy, falling back to defaults field by field for anything missing. */
+export function upgradeConfig(raw: unknown): ThekrConfig {
+  const d = defaultConfig();
+  if (!raw || typeof raw !== 'object') return d;
+  const r = raw as Partial<ThekrConfig>;
+  const c: ThekrConfig = {
+    ...d,
+    ...r,
+    version: 1,
+    mosque: { ...d.mosque, ...(r.mosque || {}) },
+    display: { ...d.display, ...(r.display || {}), weather: { ...d.display.weather, ...((r.display && r.display.weather) || {}) } },
+    system: { ...d.system, ...(r.system || {}) },
+    settings: r.settings ? { ...d.settings, ...r.settings } : d.settings,
+  } as ThekrConfig;
+  return validateConfig(c).length === 0 ? c : d;
+}
+
+/** The copy sent to phones and to the screen: no PIN material, no session keys. */
+export function publicConfig(c: ThekrConfig): ThekrConfig {
+  return { ...c, system: { ...c.system, pinHash: null, pinSalt: null, sessions: [], pairToken: null } };
+}
+
+/* ---------------- changes ("ops") ---------------- */
+
+export type ConfigOp =
+  | { op: 'settings'; settings: Settings }
+  | { op: 'mosque'; mosque: MosqueInfo }
+  | { op: 'display'; display: DisplayConfig }
+  | { op: 'announcement.upsert'; item: Announcement }
+  | { op: 'announcement.delete'; id: string }
+  | { op: 'urgent'; urgent: UrgentMessage | null }
+  | { op: 'content.upsert'; item: ContentItem }
+  | { op: 'content.delete'; id: string }
+  | { op: 'content.approve'; id: string; approvedBy: string; today: string }
+  | { op: 'content.retire'; id: string }
+  | { op: 'override.add'; override: Override }
+  | { op: 'override.clear'; date: string; prayer: PrayerId }
+  | { op: 'devMode.renewed'; at: number }
+  | { op: 'clock.offset'; offsetMs: number };
+
+export type OpResult = { ok: true; config: ThekrConfig } | { ok: false; errors: ValidationError[] };
+
+const fail = (message: string, path = ''): OpResult => ({ ok: false, errors: [{ path, message }] });
+
+/**
+ * Applies one change. Never mutates `c`. Religious texts can only become visible
+ * through 'content.approve'; any edit puts an item back to draft.
+ */
+export function applyOp(c: ThekrConfig, op: ConfigOp, now: number): OpResult {
+  const n: ThekrConfig = JSON.parse(JSON.stringify(c));
+  let errs: ValidationError[] = [];
+  if (!op || typeof op !== 'object') return fail('Unknown change');
+  switch (op.op) {
+    case 'settings':
+      errs = validateSettings(op.settings);
+      n.settings = op.settings;
+      break;
+    case 'mosque': {
+      const m = op.mosque;
+      errs = validateMosque(m);
+      if (!errs.length) n.mosque = { name: m.name.trim(), subtitle: m.subtitle.trim(), notice: m.notice.trim(), khutbahTitle: m.khutbahTitle.trim(), khatib: m.khatib.trim() };
+      break;
+    }
+    case 'display':
+      errs = validateDisplay(op.display);
+      n.display = op.display;
+      break;
+    case 'announcement.upsert': {
+      errs = validateAnnouncement(op.item);
+      const i = n.announcements.findIndex((a) => a.id === op.item.id);
+      if (i >= 0) n.announcements[i] = op.item;
+      else if (n.announcements.length >= 50) return fail('Up to 50 announcements');
+      else n.announcements.push({ ...op.item, createdAt: now });
+      break;
+    }
+    case 'announcement.delete':
+      n.announcements = n.announcements.filter((a) => a.id !== op.id);
+      break;
+    case 'urgent':
+      if (op.urgent !== null) {
+        if (!isStr(op.urgent.text, 300) || !op.urgent.text.trim()) return fail('Text up to 300 characters', 'urgent.text');
+        if (!(op.urgent.until > now && op.urgent.until <= now + 7 * DAY)) return fail('Must end within 7 days', 'urgent.until');
+      }
+      n.urgent = op.urgent;
+      break;
+    case 'content.upsert': {
+      const item: ContentItem = { id: op.item.id, kind: op.item.kind, text: op.item.text, source: op.item.source, status: 'draft' };
+      if (op.item.grading) item.grading = op.item.grading;
+      errs = validateContentItem(item);
+      const i = n.content.findIndex((x) => x.id === item.id);
+      if (i >= 0) n.content[i] = item;
+      else if (n.content.length >= 300) return fail('Up to 300 items');
+      else n.content.push(item);
+      break;
+    }
+    case 'content.delete':
+      n.content = n.content.filter((x) => x.id !== op.id);
+      break;
+    case 'content.approve': {
+      const it = n.content.find((x) => x.id === op.id);
+      if (!it) return fail('Item not found', 'id');
+      if (!it.source.trim()) return fail('Add the source before approving', 'source');
+      if (!isStr(op.approvedBy, 80) || !op.approvedBy.trim()) return fail('Write who reviewed it', 'approvedBy');
+      if (parseIsoDate(op.today) === null) return fail('Bad date', 'today');
+      it.status = 'approved'; it.approvedBy = op.approvedBy.trim(); it.approvedAt = op.today;
+      break;
+    }
+    case 'content.retire': {
+      const it = n.content.find((x) => x.id === op.id);
+      if (!it) return fail('Item not found', 'id');
+      it.status = 'retired';
+      break;
+    }
+    case 'override.add': {
+      errs = validateOverride(op.override);
+      const o = op.override;
+      // One override of each kind per prayer and day: the newest wins.
+      n.overrides = n.overrides.filter((x) => !(x.date === o.date && x.prayer === o.prayer && x.kind === o.kind));
+      if (o.kind === 'startIqamaNow') n.overrides = n.overrides.filter((x) => !(x.date === o.date && x.prayer === o.prayer && x.kind === 'endPrayerNow'));
+      n.overrides.push(o);
+      break;
+    }
+    case 'override.clear':
+      n.overrides = n.overrides.filter((x) => !(x.date === op.date && x.prayer === op.prayer));
+      break;
+    case 'devMode.renewed':
+      if (!(Number.isFinite(op.at) && op.at <= now + DAY && op.at > now - 60 * DAY)) return fail('Date must be within the last 60 days', 'at');
+      n.system.devModeRenewedAt = op.at;
+      break;
+    case 'clock.offset':
+      if (!(Number.isFinite(op.offsetMs) && Math.abs(op.offsetMs) <= 2 * DAY)) return fail('Offset must be under 2 days', 'offsetMs');
+      n.system.clockOffsetMs = Math.abs(op.offsetMs) < 1500 ? 0 : Math.round(op.offsetMs);
+      break;
+    default:
+      return fail('Unknown change');
+  }
+  if (errs.length) return { ok: false, errors: errs };
+  n.overrides = pruneOverrides(n.overrides, isoDate(localEpochDay(now, n.settings.location.utcOffsetMinutes)));
+  n.rev = c.rev + 1;
+  n.updatedAt = now;
+  return { ok: true, config: n };
+}
+
+/* ---------------- helpers for the screen and panel ---------------- */
+
+/** Announcements to show on a given day. */
+export function activeAnnouncements(list: readonly Announcement[], todayIso: string): Announcement[] {
+  return list.filter((a) => a.enabled && (!a.startDate || a.startDate <= todayIso) && (!a.endDate || a.endDate >= todayIso));
+}
+
+/**
+ * Start of the last third of the night that begins at this day's Maghrib:
+ * Maghrib + 2/3 of (next day's Fajr − Maghrib).
+ */
+export function lastThirdOfNight(settings: Settings, epochDay: number, today?: DaySchedule, tomorrow?: DaySchedule): number {
+  const a = today || buildDaySchedule(settings, epochDay);
+  const b = tomorrow || buildDaySchedule(settings, epochDay + 1);
+  const maghrib = a.prayers.maghrib.adhan;
+  return maghrib + Math.round(((b.prayers.fajr.adhan - maghrib) * 2) / 3 / 60000) * 60000;
+}
+
+/** LG Developer Mode session length: 999 hours. */
+export const DEV_MODE_SESSION_MS = 999 * 3600 * 1000;
+export const DEV_MODE_WARN_MS = 7 * DAY;
+
+export interface DevModeStatus {
+  known: boolean;
+  expiresAt: number | null;
+  msLeft: number | null;
+  /** Inside the last 7 days. */
+  warn: boolean;
+  expired: boolean;
+}
+
+export function devModeStatus(renewedAt: number | null, now: number): DevModeStatus {
+  if (renewedAt === null) return { known: false, expiresAt: null, msLeft: null, warn: false, expired: false };
+  const expiresAt = renewedAt + DEV_MODE_SESSION_MS;
+  const msLeft = expiresAt - now;
+  return { known: true, expiresAt, msLeft, warn: msLeft <= DEV_MODE_WARN_MS, expired: msLeft <= 0 };
+}
+
+/** Which theme to paint right now. */
+export function themeFor(display: DisplayConfig, today: DaySchedule, now: number): ThemeId {
+  if (display.theme !== 'auto') return display.theme;
+  return now >= today.sunrise && now < today.prayers.maghrib.adhan ? display.dayTheme : display.nightTheme;
+}
+

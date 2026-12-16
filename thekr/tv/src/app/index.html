@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=1920, height=1080">
+<title>ذكر</title>
+<link rel="stylesheet" href="fonts/fonts.css">
+<link rel="stylesheet" href="app.css">
+</head>
+<body class="theme-sajjad">
+<div id="stage">
+  <div id="screen">
+    <svg class="rosette" aria-hidden="true" width="900" height="900" viewBox="0 0 200 200">
+      <g fill="none" stroke="currentColor" stroke-width="0.6">
+        <rect x="40" y="40" width="120" height="120"/><rect x="40" y="40" width="120" height="120" transform="rotate(45 100 100)"/>
+        <circle cx="100" cy="100" r="84"/><circle cx="100" cy="100" r="42"/>
+        <rect x="70" y="70" width="60" height="60"/><rect x="70" y="70" width="60" height="60" transform="rotate(45 100 100)"/>
+      </g>
+    </svg>
+    <div class="body">
+      <aside>
+        <div class="mosque"><div id="mosqueName" class="mosque-name"></div><div id="mosqueSub" class="mosque-sub"></div></div>
+        <div class="clock-box">
+          <div class="clock"><span id="clockHm" class="num hm"></span><span id="clockMer" class="mer"></span><span id="clockSec" class="num sec"></span></div>
+          <div id="hijri" class="hijri"></div>
+          <div class="greg-line"><span id="greg"></span><span id="weather"></span></div>
+        </div>
+        <div class="next-card">
+          <div class="next-a"><div id="nextLabel" class="next-label"></div><div id="nextName" class="next-name"></div></div>
+          <div class="next-b"><div id="nextSub" class="next-label"></div><div id="nextCount" class="num next-count"></div></div>
+        </div>
+        <div id="sideNote" class="side-note"></div>
+      </aside>
+      <main id="main"><div id="mainInner" class="main-inner"></div></main>
+    </div>
+    <svg class="band" aria-hidden="true" width="1824" height="18" viewBox="0 0 1824 18">
+      <defs><pattern id="bandp" width="36" height="18" patternUnits="userSpaceOnUse"><path d="M18 2 L26 9 L18 16 L10 9 Z" fill="none" stroke="currentColor" stroke-width="1.2"/><circle cx="0" cy="9" r="1.6" fill="currentColor"/></pattern></defs>
+      <line class="band-line" x1="0" y1="1" x2="1824" y2="1"/><rect x="0" y="0" width="1824" height="18" fill="url(#bandp)" opacity="0.7"/><line class="band-line" x1="0" y1="17" x2="1824" y2="17"/>
+    </svg>
+    <section id="tiles" class="tiles"></section>
+  </div>
+  <div id="prayerScreen" class="prayer-screen hidden"><div id="prayerClock" class="num prayer-clock"></div><div class="prayer-label">الصلاة قائمة</div></div>
+  <div id="overlay" class="overlay hidden"></div>
+  <div id="toast" class="toast hidden"></div>
+</div>
+<script src="app.js"></script>
+</body>
+</html>

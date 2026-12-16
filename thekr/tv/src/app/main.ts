@@ -1,0 +1,447 @@
+// Thekr TV app (LG webOS). Works fully offline from the TV's clock and its saved
+// settings. The bundled service adds the phone panel; if the service is down the
+// screen keeps running and reconnects in the background.
+
+import {
+  applyOp, devModeStatus, isoDate, localEpochDay, publicConfig, THEME_IDS, THEME_NAMES_AR, upgradeConfig, PRAYER_IDS,
+  type ConfigOp, type ThekrConfig,
+} from '../../../core/src/index.js';
+import { buildFrame, type Frame } from './view.js';
+import { addEvent, healthSummary, loadHealth, saveHealth, tickHealth, type HealthLog } from './health.js';
+import { countdown, daysText, digits, esc, timeText } from '../shared/format.js';
+import { fetchWeather, type Weather } from '../shared/weather.js';
+
+declare const qrcode: any;
+declare const __THEKR_VERSION__: string;
+
+const CONFIG_KEY = 'thekr.config';
+const WEATHER_KEY = 'thekr.weather';
+const SERVICE_URI = 'luna://com.thekr.app.service/';
+const isWebOS = typeof (window as any).PalmServiceBridge !== 'undefined';
+const params = new URLSearchParams(location.search);
+
+/* ---------------- storage ---------------- */
+let storage: Storage | null = null;
+try { storage = window.localStorage; storage.setItem('thekr.probe', '1'); } catch (e) { storage = null; }
+
+function loadConfig(): ThekrConfig {
+  try { return upgradeConfig(JSON.parse((storage && storage.getItem(CONFIG_KEY)) || 'null')); } catch (e) { return upgradeConfig(null); }
+}
+let config = loadConfig();
+function saveConfig(c: ThekrConfig) {
+  config = c;
+  try { if (storage) storage.setItem(CONFIG_KEY, JSON.stringify(c)); } catch (e) { addEvent(health, { at: Date.now(), type: 'storageError', detail: String(e) }); }
+  lastFrameKeys = {};
+}
+
+const now = () => Date.now() + (config.system.clockOffsetMs || 0);
+
+let health: HealthLog = loadHealth(storage, Date.now());
+saveHealth(storage, health);
+const mono = { last: 0, lastWall: 0 };
+
+let weather: Weather | null = null;
+try { weather = JSON.parse((storage && storage.getItem(WEATHER_KEY)) || 'null'); } catch (e) { weather = null; }
+
+/* ---------------- service connection ---------------- */
+interface Conn { base: string; key: string; url: string | null; port: number | null; node?: string; backup?: unknown; startedAt?: number }
+let conn: Conn | null = null;
+let connState: 'connecting' | 'ok' | 'down' = 'connecting';
+let connError = '';
+const liveBridges: any[] = [];
+
+function luna(method: string, payload: object, cb: (r: any) => void) {
+  const B = (window as any).PalmServiceBridge;
+  const bridge = new B();
+  bridge.onservicecallback = (raw: string) => {
+    let msg: any;
+    try { msg = JSON.parse(raw); } catch (e) { msg = { returnValue: false, errorText: 'bad JSON' }; }
+    cb(msg);
+  };
+  liveBridges.push(bridge); // an unreferenced bridge can be collected before it answers
+  bridge.call(SERVICE_URI + method, JSON.stringify(payload));
+}
+
+function startService(): Promise<Conn> {
+  if (!isWebOS) {
+    const base = params.get('svc') || 'http://127.0.0.1:8730';
+    return Promise.resolve({ base, key: params.get('k') || 'dev', url: null, port: null });
+  }
+  return new Promise((resolve, reject) => {
+    let answered = false;
+    setTimeout(() => { if (!answered) reject(new Error('service did not answer in 15 s')); }, 15000);
+    luna('start', {}, (r) => {
+      answered = true;
+      if (!r || !r.returnValue) { reject(new Error((r && r.errorText) || 'start failed')); return; }
+      resolve({ base: 'http://127.0.0.1:' + r.port, key: r.appKey, url: r.url, port: r.port, node: r.node, backup: r.backup });
+    });
+  });
+}
+
+let heartbeatOn = false;
+function startHeartbeat() {
+  if (!isWebOS || heartbeatOn) return;
+  heartbeatOn = true;
+  luna('heartbeat', { subscribe: true }, (r) => {
+    if (r && r.returnValue === false) { heartbeatOn = false; addEvent(health, { at: Date.now(), type: 'heartbeatError', detail: r.errorText }); }
+  });
+}
+
+async function api(path: string, body?: unknown): Promise<any> {
+  if (!conn) throw new Error('no service');
+  const r = await fetch(conn.base + path, {
+    method: body === undefined ? 'GET' : 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Thekr-App': conn.key },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const j = await r.json();
+  if (!r.ok || !j.ok) throw new Error((j && (j.error || (j.errors && j.errors[0] && j.errors[0].message))) || 'HTTP ' + r.status);
+  return j;
+}
+
+let es: EventSource | null = null;
+let reconnectTimer: any = null;
+
+async function connect() {
+  clearTimeout(reconnectTimer);
+  connState = 'connecting';
+  try {
+    conn = await startService();
+    startHeartbeat();
+    const j = await api('/api/app/sync', { config });
+    if (j.config && j.config.rev !== config.rev) saveConfig(upgradeConfig(j.config));
+    else if (j.config) saveConfig(upgradeConfig(j.config));
+    conn.url = j.url || conn.url;
+    if (!isWebOS && !conn.url && j.port) conn.url = conn.base + '/?t=' + (j.config.system.pairToken || '');
+    if (!isWebOS && j.config.system.pairToken) conn.url = conn.base + '/?t=' + j.config.system.pairToken;
+    openEvents();
+    connState = 'ok';
+    connError = '';
+  } catch (e) {
+    connState = 'down';
+    connError = String((e as Error).message || e);
+    addEvent(health, { at: Date.now(), type: 'serviceError', detail: connError });
+    reconnectTimer = setTimeout(connect, 20000);
+  }
+}
+
+function openEvents() {
+  if (!conn || typeof EventSource === 'undefined') return;
+  if (es) es.close();
+  es = new EventSource(conn.base + '/api/app/events?k=' + encodeURIComponent(conn.key));
+  es.onmessage = (e) => {
+    let ev: any;
+    try { ev = JSON.parse(e.data); } catch (x) { return; }
+    if (ev.type === 'hello') {
+      if (conn && conn.startedAt !== ev.startedAt) {
+        if (conn.startedAt) addEvent(health, { at: Date.now(), type: 'serviceRestart' });
+        health.serviceStarts++;
+        conn.startedAt = ev.startedAt;
+      }
+    } else if (ev.type === 'config' && ev.config) {
+      if (ev.config.rev >= config.rev) saveConfig(upgradeConfig(ev.config));
+    }
+  };
+  es.onerror = () => {
+    if (!es) return;
+    es.close(); es = null;
+    health.serviceLost++;
+    addEvent(health, { at: Date.now(), type: 'serviceLost' });
+    connState = 'down';
+    reconnectTimer = setTimeout(connect, 5000);
+  };
+}
+
+/** A change made with the remote. Goes through the service when it is up, else applied locally. */
+async function doOp(op: ConfigOp, okText: string) {
+  try {
+    if (connState === 'ok') {
+      const j = await api('/api/app/op', { op });
+      saveConfig(upgradeConfig(j.config));
+    } else {
+      const r = applyOp(config, op, now());
+      if (!r.ok) throw new Error(r.errors[0]!.message);
+      saveConfig(r.config);
+    }
+    toast(okText);
+  } catch (e) {
+    toast('تعذّر التنفيذ: ' + String((e as Error).message || e));
+  }
+}
+
+/* ---------------- weather ---------------- */
+let weatherBusy = false;
+async function refreshWeather() {
+  if (!config.display.weather.enabled || weatherBusy || !navigator.onLine) return;
+  weatherBusy = true;
+  try {
+    weather = await fetchWeather(config.settings.location.latitude, config.settings.location.longitude);
+    health.weatherOk++;
+    if (storage) storage.setItem(WEATHER_KEY, JSON.stringify(weather));
+  } catch (e) {
+    health.weatherFail++;
+    addEvent(health, { at: Date.now(), type: 'weatherError', detail: String((e as Error).message || e) });
+  } finally {
+    weatherBusy = false;
+  }
+}
+
+window.addEventListener('online', () => { addEvent(health, { at: Date.now(), type: 'online' }); refreshWeather(); });
+window.addEventListener('offline', () => { health.offlineCount++; addEvent(health, { at: Date.now(), type: 'offline' }); });
+
+/* ---------------- rendering ---------------- */
+const $ = (id: string) => document.getElementById(id)!;
+let lastFrameKeys: Record<string, string> = {};
+let lastFrame: Frame | null = null;
+
+function setText(id: string, v: string) {
+  if (lastFrameKeys['t:' + id] === v) return;
+  lastFrameKeys['t:' + id] = v;
+  $(id).textContent = v;
+}
+function setHtml(id: string, key: string, html: string, fade = false) {
+  if (lastFrameKeys['h:' + id] === key) return;
+  const first = lastFrameKeys['h:' + id] === undefined;
+  lastFrameKeys['h:' + id] = key;
+  const el = $(id);
+  if (fade && !first) {
+    el.classList.add('fade');
+    setTimeout(() => { el.innerHTML = html; el.classList.remove('fade'); }, 350);
+  } else el.innerHTML = html;
+}
+
+function render() {
+  const t = now();
+  let f: Frame;
+  try {
+    f = buildFrame({ config, now: t, weather, online: navigator.onLine });
+  } catch (e) {
+    $('mainInner').textContent = 'خطأ في الحساب: ' + String((e as Error).message || e);
+    return;
+  }
+  lastFrame = f;
+  const themeClass = 'theme-' + f.theme;
+  if (document.body.className !== themeClass) document.body.className = themeClass;
+  setText('mosqueName', config.mosque.name);
+  setText('mosqueSub', config.mosque.subtitle);
+  setText('clockHm', f.clock.hm);
+  setText('clockMer', f.clock.mer);
+  setText('clockSec', config.display.showSeconds ? f.clock.sec : '');
+  setText('hijri', f.hijri);
+  setText('greg', f.greg);
+  setHtml('weather', f.weatherHtml, f.weatherHtml);
+  setText('nextLabel', f.next.label);
+  setText('nextName', f.next.name);
+  setText('nextSub', f.next.sub);
+  setText('nextCount', f.next.countdown);
+  setHtml('sideNote', f.sideNoteKey, f.sideNoteHtml);
+  setHtml('tiles', f.tilesKey, f.tilesHtml);
+  const six = !config.display.showLastThird;
+  $('tiles').classList.toggle('six', six);
+  // Main panel: content changes fade; live countdowns inside update in place.
+  const mainKeyBase = f.mainKey.replace(/:\d{10,}$/, '');
+  if (lastFrameKeys['h:mainInner'] !== mainKeyBase) setHtml('mainInner', mainKeyBase, f.mainHtml, true);
+  else {
+    const counts = $('mainInner').querySelectorAll('[data-count]');
+    for (let i = 0; i < counts.length; i++) {
+      const el = counts[i] as HTMLElement;
+      el.textContent = countdown(Number(el.getAttribute('data-count')) - t, config.display.numerals);
+    }
+    const chipNote = $('mainInner').querySelector('.chip-note');
+    if (chipNote && f.state.mode === 'khutbah') chipNote.textContent = 'الإقامة بعد ' + countdown(f.state.countdownTo - t, config.display.numerals);
+  }
+  $('prayerScreen').classList.toggle('hidden', !f.prayerScreen);
+  if (f.prayerScreen) setText('prayerClock', timeText(t, config.settings.location.utcOffsetMinutes, config.display.clock24, config.display.numerals));
+  if (overlayOpen) renderOverlay();
+}
+
+function loop() {
+  render();
+  const t = Date.now();
+  setTimeout(loop, 1000 - (t % 1000) + 5);
+}
+
+function fit() {
+  const s = Math.min(window.innerWidth / 1920, window.innerHeight / 1080);
+  const stage = $('stage');
+  stage.style.transform = s === 1 ? '' : 'scale(' + s + ')';
+  stage.style.left = Math.max(0, (window.innerWidth - 1920 * s) / 2) + 'px';
+  stage.style.top = Math.max(0, (window.innerHeight - 1080 * s) / 2) + 'px';
+}
+
+/* ---------------- toast ---------------- */
+let toastTimer: any = null;
+function toast(text: string) {
+  const el = $('toast');
+  el.textContent = text;
+  el.classList.remove('hidden');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.add('hidden'), 4000);
+}
+
+/* ---------------- remote control overlay ---------------- */
+let overlayOpen = false;
+let overlayPage: 'menu' | 'diag' = 'menu';
+let sel = 0;
+let confirmIdx = -1;
+
+interface Item { label: string; detail?: string; enabled: boolean; confirm?: boolean; run: () => void }
+
+function todayIso() { return isoDate(localEpochDay(now(), config.settings.location.utcOffsetMinutes)); }
+
+function menuItems(): Item[] {
+  const st = lastFrame ? lastFrame.state : null;
+  const n = config.display.numerals;
+  const dm = devModeStatus(config.system.devModeRenewedAt, now());
+  const items: Item[] = [];
+  const inPrayerWindow = st && st.prayer && (st.mode === 'adhan' || st.mode === 'iqamaCountdown' || st.mode === 'khutbah');
+  items.push({
+    label: 'بدء الإقامة الآن', detail: inPrayerWindow ? '' : 'يعمل بين الأذان والإقامة', enabled: !!inPrayerWindow, confirm: true,
+    run: () => st && st.prayer && doOp({ op: 'override.add', override: { kind: 'startIqamaNow', date: isoDate(st.today.epochDay), prayer: st.prayer, at: now() } }, 'بدأت الإقامة'),
+  });
+  const inPrayer = st && st.prayer && (st.mode === 'iqama' || st.mode === 'prayer');
+  items.push({
+    label: 'إنهاء شاشة الصلاة', detail: inPrayer ? '' : 'يعمل أثناء الصلاة', enabled: !!inPrayer, confirm: true,
+    run: () => st && st.prayer && doOp({ op: 'override.add', override: { kind: 'endPrayerNow', date: isoDate(st.today.epochDay), prayer: st.prayer, at: now() } }, 'انتهت شاشة الصلاة'),
+  });
+  items.push({
+    label: 'جدّدت وضع المطوّر اليوم',
+    detail: dm.known ? 'المتبقي ' + daysText(Math.max(0, Math.floor((dm.msLeft || 0) / 86400000)), n) : 'لم يُسجَّل بعد',
+    enabled: true, confirm: true,
+    run: () => doOp({ op: 'devMode.renewed', at: now() }, 'سُجّل التجديد. التذكير قبل الانتهاء بأسبوع'),
+  });
+  const themes: (typeof config.display.theme)[] = ['auto', ...THEME_IDS];
+  const cur = themes.indexOf(config.display.theme);
+  const nextTheme = themes[(cur + 1) % themes.length]!;
+  const themeName = (t: string) => (t === 'auto' ? 'تلقائي (جدار نهارًا، سجّاد ليلًا)' : THEME_NAMES_AR[t as keyof typeof THEME_NAMES_AR]);
+  items.push({ label: 'المظهر', detail: themeName(config.display.theme), enabled: true, run: () => doOp({ op: 'display', display: { ...config.display, theme: nextTheme } }, 'المظهر: ' + themeName(nextTheme)) });
+  items.push({
+    label: 'إعادة تعيين رمز الجوال', detail: config.system.pinHash ? 'أول جوال يتصل يضع رمزًا جديدًا' : 'لم يُضبط رمز بعد', enabled: connState === 'ok', confirm: true,
+    run: () => api('/api/app/reset-pin', {}).then(() => toast('أُلغي الرمز. أول جوال يتصل يضع رمزًا جديدًا'), (e) => toast('تعذّر: ' + e.message)),
+  });
+  items.push({
+    label: 'رابط جديد للجوال', detail: 'يُخرج كل الجوالات المتصلة', enabled: connState === 'ok', confirm: true,
+    run: () => api('/api/app/new-link', {}).then((j) => { if (conn) conn.url = j.url || conn.url; toast('أُنشئ رابط جديد'); }, (e) => toast('تعذّر: ' + e.message)),
+  });
+  items.push({ label: 'التشخيص والموثوقية', enabled: true, run: () => { overlayPage = 'diag'; renderOverlay(); } });
+  items.push({ label: 'إغلاق', enabled: true, run: closeOverlay });
+  return items;
+}
+
+function qrSvg(text: string) {
+  if (typeof qrcode !== 'function') return '';
+  const q = qrcode(0, 'M');
+  q.addData(text);
+  q.make();
+  return q.createSvgTag({ cellSize: 8, margin: 2, scalable: true });
+}
+
+function fmtDur(ms: number) {
+  const m = Math.floor(ms / 60000);
+  const d = Math.floor(m / 1440); const h = Math.floor((m % 1440) / 60); const mm = m % 60;
+  return (d ? d + 'd ' : '') + h + 'h ' + mm + 'm';
+}
+
+function diagHtml() {
+  const t = now();
+  const h = healthSummary(health, Date.now());
+  const dm = devModeStatus(config.system.devModeRenewedAt, t);
+  const off = config.settings.location.utcOffsetMinutes;
+  const row = (k: string, v: string) => '<tr><td>' + esc(k) + '</td><td>' + v + '</td></tr>';
+  const ev = h.recent.slice(-8).reverse().map((e) => esc(new Date(e.at).toISOString().slice(5, 16).replace('T', ' ') + ' UTC  ' + e.type + (e.detail ? ' · ' + e.detail : ''))).join('<br>');
+  return '<div class="ov-title">التشخيص والموثوقية</div><div class="ov-diag"><table>' +
+    row('الإصدار', esc(__THEKR_VERSION__) + (isWebOS ? ' · webOS' : ' · معاينة')) +
+    row('الخدمة الخلفية', connState === 'ok' ? 'تعمل' + (conn && conn.node ? ' · Node ' + esc(conn.node) : '') : esc(connState + ' ' + connError)) +
+    row('حفظ الإعدادات', h.storageOk ? 'يعمل · نسخة ' + config.rev : 'لا يعمل') +
+    row('تشغيلات التطبيق', String(h.launches) + ' · منذ ' + esc(new Date(h.firstLaunch).toISOString().slice(0, 10))) +
+    row('يعمل منذ', fmtDur(h.runningForMs) + ' · أطول تشغيل ' + fmtDur(h.longestRunMs)) +
+    row('انقطاعات', h.gaps + ' · أطولها ' + fmtDur(h.longestGapMs)) +
+    row('انقطاع الخدمة / الشبكة', h.serviceLost + ' / ' + h.offlineCount) +
+    row('قفزات الساعة', String(h.clockJumps) + (config.system.clockOffsetMs ? ' · تصحيح ' + Math.round(config.system.clockOffsetMs / 1000) + ' ث' : '')) +
+    row('الطقس', config.display.weather.enabled ? h.weatherOk + ' نجاح / ' + h.weatherFail + ' فشل · Open-Meteo' : 'متوقف') +
+    row('وضع المطوّر', dm.known ? 'ينتهي ' + esc(timeText(dm.expiresAt!, off, true, 'latin')) + ' ' + esc(new Date(dm.expiresAt! + off * 60000).toISOString().slice(0, 10)) : 'لم يُسجَّل تاريخ التجديد') +
+    '</table><div class="ov-small" style="margin-top:12px">' + (ev || '') + '</div></div>' +
+    '<div class="ov-small">اضغط رجوع للعودة</div>';
+}
+
+function renderOverlay() {
+  const el = $('overlay');
+  const url = conn && conn.url;
+  const side = '<div class="ov-side"><div class="ov-qr">' + (url ? qrSvg(url) : '') + '</div>' +
+    (url ? '<div class="ov-url">' + esc(url) + '</div>' : '<div class="ov-hint">' + (connState === 'ok' ? 'التلفاز غير متصل بالشبكة' : 'الخدمة غير متصلة بعد') + '</div>') +
+    '<div class="ov-hint">امسح الرمز بكاميرا الجوال وهو على نفس شبكة المسجد. ' + (config.system.pinHash ? 'أدخل الرمز السري.' : 'أول جوال يضع الرمز السري.') + '</div></div>';
+  let mainHtml = '';
+  if (overlayPage === 'diag') mainHtml = diagHtml();
+  else {
+    const items = menuItems();
+    if (sel >= items.length) sel = items.length - 1;
+    mainHtml = '<div class="ov-title">إعدادات سريعة</div>' + items.map((it, i) =>
+      '<div class="ov-item' + (i === sel ? ' sel' : '') + (it.enabled ? '' : ' off') + '"><span>' + esc(confirmIdx === i ? 'اضغط OK مرة أخرى للتأكيد' : it.label) + '</span>' +
+      (it.detail ? '<span class="d">' + esc(it.detail) + '</span>' : '') + '</div>').join('') +
+      '<div class="ov-small">الأسهم للتنقل · OK للاختيار · رجوع للإغلاق</div>';
+  }
+  const html = '<div class="ov">' + side + '<div class="ov-main">' + mainHtml + '</div></div>';
+  if (lastFrameKeys['overlay'] !== html) { lastFrameKeys['overlay'] = html; el.innerHTML = html; }
+}
+
+function openOverlay() { overlayOpen = true; overlayPage = 'menu'; confirmIdx = -1; sel = Math.max(0, menuItems().findIndex((i) => i.enabled)); $('overlay').classList.remove('hidden'); renderOverlay(); }
+function closeOverlay() { overlayOpen = false; $('overlay').classList.add('hidden'); }
+
+document.addEventListener('keydown', (e) => {
+  const k = e.keyCode;
+  const BACK = k === 461 || k === 27 || k === 8;
+  const OK = k === 13;
+  if (!overlayOpen) {
+    if (OK || k === 38 || k === 40) { openOverlay(); e.preventDefault(); }
+    return;
+  }
+  e.preventDefault();
+  if (BACK) { if (overlayPage === 'diag') { overlayPage = 'menu'; renderOverlay(); } else closeOverlay(); return; }
+  if (overlayPage !== 'menu') return;
+  const items = menuItems();
+  if (k === 38) { sel = (sel + items.length - 1) % items.length; confirmIdx = -1; }
+  if (k === 40) { sel = (sel + 1) % items.length; confirmIdx = -1; }
+  if (OK) {
+    const it = items[sel];
+    if (it && it.enabled) {
+      if (it.confirm && confirmIdx !== sel) confirmIdx = sel;
+      else { confirmIdx = -1; it.run(); if (it.label !== 'التشخيص والموثوقية' && it.label !== 'إغلاق') closeOverlay(); }
+    }
+  }
+  renderOverlay();
+});
+
+/* ---------------- background tasks ---------------- */
+function healthTick() {
+  tickHealth(health, Date.now(), mono, performance.now());
+  saveHealth(storage, health);
+}
+function reportHealth() {
+  if (connState !== 'ok') return;
+  const h = healthSummary(health, Date.now());
+  api('/api/app/health', { ...h, version: __THEKR_VERSION__, webOS: isWebOS, rev: config.rev, screen: window.innerWidth + 'x' + window.innerHeight }).catch(() => undefined);
+}
+
+function boot() {
+  fit();
+  window.addEventListener('resize', fit);
+  if (!storage) addEvent(health, { at: Date.now(), type: 'storageError', detail: 'localStorage unavailable' });
+  loop();
+  connect();
+  refreshWeather();
+  setInterval(refreshWeather, 30 * 60 * 1000);
+  setInterval(healthTick, 10000);
+  setInterval(reportHealth, 60000);
+  setTimeout(reportHealth, 5000);
+  // Keep the screen on: webOS may show a screensaver for idle apps.
+  document.addEventListener('webOSRelaunch', () => { addEvent(health, { at: Date.now(), type: 'relaunch' }); });
+  document.addEventListener('visibilitychange', () => addEvent(health, { at: Date.now(), type: document.hidden ? 'hidden' : 'visible' }));
+  if (params.get('overlay') === '1') openOverlay();
+  if (params.get('overlay') === 'diag') { openOverlay(); overlayPage = 'diag'; renderOverlay(); }
+}
+
+// Exposed for automated screenshot tests in a desktop browser.
+(window as any).__thekr = { setNowOffset: (ms: number) => { config.system.clockOffsetMs = ms; lastFrameKeys = {}; render(); }, render, get config() { return config; }, set config(c: ThekrConfig) { saveConfig(c); render(); } };
+void PRAYER_IDS; void publicConfig; void digits; void todayIso;
+
+document.addEventListener('DOMContentLoaded', boot);

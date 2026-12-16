@@ -1,0 +1,705 @@
+// Thekr phone control panel. Served by the TV on the mosque Wi-Fi; works in any
+// phone browser (iPhone and Android), no app to install. Every change is checked
+// again by the TV before it reaches the screen.
+
+import {
+  buildDaySchedule, computeState, devModeStatus, isoDate, localEpochDay, PRAYER_IDS, PRAYER_NAMES_AR,
+  THEME_IDS, THEME_NAMES_AR, validateSettings,
+  type Announcement, type ConfigOp, type ContentItem, type ContentKind, type DisplayConfig, type PrayerId,
+  type Settings, type ThekrConfig,
+} from '../../../core/src/index.js';
+import { countdown, daysText, digits, esc, gregText, hijriText, localParts, timeText } from '../shared/format.js';
+
+declare const __THEKR_VERSION__: string;
+
+/* ---------------- state ---------------- */
+const LS = {
+  get(k: string) { try { return localStorage.getItem('thekr.' + k); } catch (e) { return null; } },
+  set(k: string, v: string | null) { try { if (v === null) localStorage.removeItem('thekr.' + k); else localStorage.setItem('thekr.' + k, v); } catch (e) { /* private mode */ } },
+};
+const urlT = new URLSearchParams(location.search).get('t');
+if (urlT) { if (urlT !== LS.get('pair')) LS.set('session', null); LS.set('pair', urlT); }
+const pair = LS.get('pair');
+let session = LS.get('session');
+
+type Tab = 'today' | 'ann' | 'content' | 'prayer' | 'more';
+const S = {
+  tab: (LS.get('tab') as Tab) || 'today',
+  config: null as ThekrConfig | null,
+  status: null as any,
+  online: false,
+  serverSkewMs: 0,
+  sheet: null as null | { kind: string; data?: any },
+  loginError: '',
+  pinSet: true,
+  helloError: '',
+};
+
+const $app = () => document.getElementById('app')!;
+function toast(text: string, err = false) {
+  const el = document.getElementById('toast')!;
+  el.textContent = text;
+  el.className = 'toast' + (err ? ' err' : '');
+  clearTimeout((toast as any).t);
+  (toast as any).t = setTimeout(() => el.classList.add('hidden'), 3500);
+}
+
+/* ---------------- API ---------------- */
+async function call(path: string, body?: unknown): Promise<any> {
+  const r = await fetch(path, {
+    method: body === undefined ? 'GET' : 'POST',
+    headers: { 'Content-Type': 'application/json', ...(session ? { 'X-Thekr-Session': session } : {}) },
+    body: body === undefined ? undefined : JSON.stringify(body),
+    cache: 'no-store',
+  });
+  let j: any = null;
+  try { j = await r.json(); } catch (e) { j = { ok: false, error: 'HTTP ' + r.status }; }
+  if (r.status === 401 && j && j.error === 'login') { session = null; LS.set('session', null); route(); throw new Error('login'); }
+  if (!r.ok || !j.ok) {
+    const msg = (j && j.errors && j.errors.map((e: any) => (e.path ? e.path + ': ' : '') + e.message).join(' · ')) || (j && j.error) || 'HTTP ' + r.status;
+    const e = new Error(msg) as Error & { data?: any };
+    e.data = j;
+    throw e;
+  }
+  return j;
+}
+
+async function op(o: ConfigOp, okText = 'تم الحفظ') {
+  try {
+    const j = await call('/api/op', { op: o });
+    S.config = j.config;
+    toast(okText);
+    S.sheet = null;
+    render();
+    return true;
+  } catch (e) {
+    if ((e as Error).message !== 'login') toast('لم يُحفظ: ' + (e as Error).message, true);
+    return false;
+  }
+}
+
+/* ---------------- time ---------------- */
+const tvNow = () => Date.now() + S.serverSkewMs + (S.config ? S.config.system.clockOffsetMs : 0);
+async function measureSkew() {
+  try {
+    const t0 = Date.now();
+    const j = await call('/api/time');
+    const t1 = Date.now();
+    S.serverSkewMs = j.now + (t1 - t0) / 2 - t1; // TV system clock minus phone clock
+  } catch (e) { /* ignore */ }
+}
+
+/* ---------------- live updates ---------------- */
+let es: EventSource | null = null;
+function openEvents() {
+  if (!session || typeof EventSource === 'undefined') return;
+  if (es) es.close();
+  es = new EventSource('/api/events?s=' + encodeURIComponent(session));
+  es.onopen = () => { S.online = true; renderHeaderOnly(); };
+  es.onmessage = (e) => {
+    let ev: any; try { ev = JSON.parse(e.data); } catch (x) { return; }
+    if (ev.type === 'config' && ev.config) { S.config = ev.config; if (!S.sheet) render(); }
+    if (ev.type === 'logout') { session = null; LS.set('session', null); route(); }
+  };
+  es.onerror = () => { S.online = false; renderHeaderOnly(); };
+}
+
+async function loadAll() {
+  try {
+    const j = await call('/api/config');
+    S.config = j.config; S.status = j.status; S.online = true;
+  } catch (e) { S.online = false; }
+}
+
+/* ---------------- helpers ---------------- */
+const N = () => (S.config ? S.config.display.numerals : 'arabic');
+const OFF = () => (S.config ? S.config.settings.location.utcOffsetMinutes : 180);
+const tt = (ms: number) => timeText(ms, OFF(), S.config ? S.config.display.clock24 : false, N());
+const todayIso = () => isoDate(localEpochDay(tvNow(), OFF()));
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+const icon = (d: string, color = 'currentColor') => '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="' + color + '" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>';
+const ICON = {
+  today: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  ann: '<path d="M4 10v4h3l6 4V6L7 10H4z"/><path d="M17 9a4 4 0 010 6"/>',
+  content: '<path d="M5 4h10l4 4v12H5z"/><path d="M9 12h6M9 16h6"/>',
+  prayer: '<path d="M12 3c-3 3-5 5-5 9h10c0-4-2-6-5-9z"/><path d="M5 21h14M7 12v9M17 12v9"/>',
+  more: '<circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/>',
+  play: '<path d="M6 4l13 8-13 8V4z"/>',
+  stop: '<rect x="5" y="5" width="14" height="14" rx="2"/>',
+  alert: '<path d="M12 3l9 16H3L12 3z"/><path d="M12 10v4M12 17v.5"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+};
+function val(id: string): string { const el = document.getElementById(id) as HTMLInputElement | null; return el ? el.value : ''; }
+function checked(id: string): boolean { const el = document.getElementById(id) as HTMLInputElement | null; return !!(el && el.checked); }
+function intVal(id: string): number { return parseInt(val(id), 10); }
+
+/* ---------------- login ---------------- */
+async function hello() {
+  if (!pair) { S.helloError = 'nolink'; return; }
+  try {
+    const j = await call('/api/hello?t=' + encodeURIComponent(pair));
+    S.pinSet = j.pinSet;
+    S.helloError = '';
+  } catch (e) {
+    S.helloError = (e as any).data && (e as any).data.error === 'bad link' ? 'badlink' : 'offline';
+  }
+}
+
+function renderLogin() {
+  if (S.helloError === 'nolink' || S.helloError === 'badlink') {
+    $app().innerHTML = '<div class="center"><div class="card"><h2>' + (S.helloError === 'badlink' ? 'الرابط غير صالح' : 'افتح اللوحة من رمز الشاشة') + '</h2>' +
+      '<p>' + (S.helloError === 'badlink' ? 'تم تغيير رابط الربط من الشاشة. ' : '') + 'اضغط زر OK في جهاز التحكم، ثم امسح الرمز الظاهر على الشاشة بكاميرا الجوال وهو على نفس شبكة المسجد.</p></div></div>';
+    return;
+  }
+  if (S.helloError === 'offline') {
+    $app().innerHTML = '<div class="center"><div class="card warn"><h2>لا يمكن الوصول إلى الشاشة</h2><p>تأكد أن الجوال على شبكة المسجد نفسها وأن تطبيق ذكر يعمل على التلفاز.</p><button class="btn primary" data-a="retry">إعادة المحاولة</button></div></div>';
+    return;
+  }
+  const setup = !S.pinSet;
+  $app().innerHTML = '<div class="center"><div class="card">' +
+    '<h1>' + (setup ? 'ضع رمزًا سريًا للوحة' : 'أدخل الرمز السري') + '</h1>' +
+    '<p>' + (setup ? 'أنت أول من يتصل بهذه الشاشة. اختر رمزًا من ٤ إلى ٨ أرقام؛ سيُطلب من كل جوال آخر. يمكن إلغاؤه من الشاشة بجهاز التحكم.' : 'الرمز الذي وضعه المسؤول. بعد ٥ محاولات خاطئة تُقفل اللوحة ٥ دقائق.') + '</p>' +
+    '<input id="pin1" class="pinbox" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="8" autocomplete="off" aria-label="الرمز">' +
+    (setup ? '<input id="pin2" class="pinbox" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="8" autocomplete="off" aria-label="أعد كتابة الرمز" placeholder="أعد الرمز">' : '') +
+    (S.loginError ? '<div class="err-text">' + esc(S.loginError) + '</div>' : '') +
+    '<button class="btn primary" data-a="' + (setup ? 'pinSetup' : 'pinLogin') + '">' + (setup ? 'حفظ الرمز والدخول' : 'دخول') + '</button></div></div>';
+  const i = document.getElementById('pin1') as HTMLInputElement; if (i) i.focus();
+}
+
+async function doLogin(setup: boolean) {
+  const p1 = val('pin1');
+  if (!/^[0-9]{4,8}$/.test(p1)) { S.loginError = 'الرمز من ٤ إلى ٨ أرقام'; renderLogin(); return; }
+  if (setup && p1 !== val('pin2')) { S.loginError = 'الرمزان غير متطابقين'; renderLogin(); return; }
+  try {
+    const j = await call(setup ? '/api/pin/setup' : '/api/pin/login', { t: pair, pin: p1 });
+    session = j.session; LS.set('session', session); S.loginError = '';
+    await start();
+  } catch (e) {
+    const d = (e as any).data || {};
+    S.loginError = d.error === 'wrong pin' ? 'الرمز غير صحيح' : d.error === 'locked' ? 'اللوحة مقفلة مؤقتًا، حاول بعد ' + Math.ceil((d.lockedMs || 0) / 60000) + ' دقائق' : d.error === 'pin already set' ? 'وُضع رمز للتو من جوال آخر' : (e as Error).message;
+    if (d.error === 'pin already set') S.pinSet = true;
+    renderLogin();
+  }
+}
+
+/* ---------------- shell ---------------- */
+function header(title: string, kicker?: string) {
+  const c = S.config!;
+  const skew = Math.abs(S.serverSkewMs + c.system.clockOffsetMs);
+  return '<header class="top"><div class="top-row"><div><div class="kicker">' + esc(kicker || 'لوحة التحكم') + '</div><h1>' + esc(title) + '</h1></div>' +
+    '<span id="pill" class="pill ' + (S.online ? 'ok' : 'down') + '"><i></i>' + (S.online ? 'متصل بالشاشة' : 'غير متصل') + '</span></div>' +
+    '<div class="meta" id="meta">وقت الشاشة <span class="num">' + tt(tvNow()) + '</span> · ' + (skew < 60000 ? 'مطابق لجوالك' : 'يختلف عن جوالك') + '</div></header>';
+}
+
+function renderHeaderOnly() {
+  const p = document.getElementById('pill');
+  if (p) { p.className = 'pill ' + (S.online ? 'ok' : 'down'); p.innerHTML = '<i></i>' + (S.online ? 'متصل بالشاشة' : 'غير متصل'); }
+}
+
+function nav() {
+  const tabs: [Tab, string, string][] = [['today', 'اليوم', ICON.today], ['ann', 'الإعلانات', ICON.ann], ['content', 'المحتوى', ICON.content], ['prayer', 'الصلاة', ICON.prayer], ['more', 'المزيد', ICON.more]];
+  return '<nav class="tabs" aria-label="التنقل">' + tabs.map(([id, name, ic]) => '<button data-tab="' + id + '"' + (S.tab === id ? ' aria-current="page"' : '') + '>' + icon(ic) + name + '</button>').join('') + '</nav>';
+}
+
+function render() {
+  if (!session) { renderLogin(); return; }
+  if (!S.config) { $app().innerHTML = '<div class="center"><div class="card warn"><h2>جارٍ الاتصال بالشاشة…</h2><p>إذا طال الانتظار فتأكد أن الجوال على شبكة المسجد.</p><button class="btn primary" data-a="retry">إعادة المحاولة</button></div></div>'; return; }
+  const scrollY = window.scrollY;
+  let body = '';
+  if (S.tab === 'today') body = tabToday();
+  else if (S.tab === 'ann') body = tabAnn();
+  else if (S.tab === 'content') body = tabContent();
+  else if (S.tab === 'prayer') body = tabPrayer();
+  else body = tabMore();
+  $app().innerHTML = body + nav() + (S.sheet ? renderSheet() : '');
+  window.scrollTo(0, scrollY);
+}
+
+/* ---------------- tab: today ---------------- */
+function tabToday() {
+  const c = S.config!;
+  const n = N();
+  const now = tvNow();
+  let st: ReturnType<typeof computeState> | null = null;
+  try { st = computeState(c.settings, c.overrides, now); } catch (e) { st = null; }
+  let h = header(c.mosque.name);
+  const skew = S.serverSkewMs + c.system.clockOffsetMs;
+  if (Math.abs(skew) >= 60000) {
+    h += '<section class="s"><div class="card bad"><h2>وقت الشاشة يختلف عن جوالك بـ ' + esc(fmtSkew(skew)) + '</h2><p>ربما انقطعت الكهرباء ولا يوجد إنترنت. الأوقات على الشاشة غير صحيحة حتى يُضبط الوقت. تأكد أولًا أن وقت جوالك صحيح.</p><button class="btn danger" data-a="syncClock">اضبط وقت الشاشة من جوالي</button></div></section>';
+  }
+  h += devModeCard(true);
+  if (st) {
+    const d = st.today;
+    const label = st.mode === 'iqamaCountdown' || st.mode === 'khutbah' ? 'الإقامة بعد' : PRAYER_NAMES_AR[st.next.jumuah ? 'jumuah' : st.next.prayer] + ' بعد';
+    const target = st.mode === 'iqamaCountdown' || st.mode === 'khutbah' ? st.countdownTo : st.next.adhan;
+    const ids: (PrayerId | 'sunrise')[] = ['fajr', 'sunrise', 'dhuhr', 'asr', 'maghrib', 'isha'];
+    h += '<section class="s" aria-label="معاينة الشاشة"><div class="preview"><div class="pv-top"><span>' + esc(hijriText(st.hijri, localParts(now, OFF()).weekday, n)) + '</span><span>' + modeName(st.mode) + '</span></div>' +
+      '<div class="pv-mid"><span class="pv-label">' + esc(label) + '</span><span class="pv-count num" id="pvCount" data-to="' + target + '">' + countdown(target - now, n) + '</span></div><div class="pv-grid">' +
+      ids.map((id) => {
+        const ms = id === 'sunrise' ? d.sunrise : d.prayers[id].adhan;
+        const on = id !== 'sunrise' && st!.next.prayer === id && st!.next.adhan === ms;
+        return '<span class="' + (on ? 'on' : '') + '">' + (id === 'dhuhr' && d.prayers.dhuhr.jumuah ? 'الجمعة' : PRAYER_NAMES_AR[id]) + '<br>' + tt(ms).replace(/ [صم]$/, '') + '</span>';
+      }).join('') + '</div></div></section>';
+
+    const inWindow = !!st.prayer && (st.mode === 'adhan' || st.mode === 'iqamaCountdown' || st.mode === 'khutbah');
+    const inPrayer = !!st.prayer && (st.mode === 'iqama' || st.mode === 'prayer');
+    h += '<section class="s"><h2>إجراءات سريعة</h2><div class="grid2">' +
+      '<button class="qa" data-a="startIqama"' + (inWindow ? '' : ' disabled') + '>' + icon(ICON.play, '#8A5A12') + 'ابدأ الإقامة الآن</button>' +
+      '<button class="qa" data-a="endPrayer"' + (inPrayer ? '' : ' disabled') + '>' + icon(ICON.stop, '#8A5A12') + 'انتهت الصلاة</button>' +
+      '<button class="qa" data-a="urgent">' + icon(ICON.alert, '#B3261E') + (c.urgent && c.urgent.until > now ? 'التنبيه العاجل ظاهر' : 'تنبيه عاجل') + '</button>' +
+      '<button class="qa" data-a="newAnn">' + icon(ICON.plus, '#8A5A12') + 'إعلان جديد</button></div>' +
+      (inWindow || inPrayer ? '' : '<p class="help">«ابدأ الإقامة الآن» يعمل بين الأذان والإقامة، و«انتهت الصلاة» أثناء الصلاة.</p>') + '</section>';
+
+    h += '<section class="s"><h2>أوقات اليوم</h2><div class="card flush">' +
+      PRAYER_IDS.map((id) => {
+        const p = d.prayers[id];
+        const ov = c.overrides.find((o) => o.date === d.date && o.prayer === id && o.kind === 'iqamaTime');
+        const isNext = st!.next.prayer === id && st!.next.adhan === p.adhan;
+        return '<div class="row' + (isNext ? ' next' : '') + '"><div class="grow"><span class="t">' + (p.jumuah ? 'الجمعة' : PRAYER_NAMES_AR[id]) + '</span><span class="d">الإقامة ' + tt(p.iqama) + (ov ? ' · معدّلة لليوم' : '') + '</span></div>' +
+          '<span class="v num">' + tt(p.adhan) + '</span><button class="btn ghost small" data-a="iqToday" data-p="' + id + '">إقامة اليوم</button></div>';
+      }).join('') +
+      '<div class="row"><div class="grow"><span class="t">الشروق</span></div><span class="v num">' + tt(d.sunrise) + '</span></div></div>' +
+      '<p class="help">' + esc(gregText(now, OFF(), n)) + ' · تقويم أم القرى · ' + esc(c.settings.location.city) + '</p></section>';
+  }
+  return h;
+}
+
+function modeName(m: string) {
+  return ({ normal: 'العرض المعتاد', adhan: 'شاشة الأذان', iqamaCountdown: 'العد للإقامة', khutbah: 'الخطبة', iqama: 'الإقامة', prayer: 'الصلاة قائمة', adhkar: 'أذكار بعد الصلاة' } as Record<string, string>)[m] || m;
+}
+function fmtSkew(ms: number) {
+  const a = Math.abs(ms);
+  const n = N();
+  if (a >= 3600000) return digits(Math.round(a / 360000) / 10, n) + ' ساعة';
+  if (a >= 60000) return digits(Math.round(a / 60000), n) + ' دقيقة';
+  return digits(Math.round(a / 1000), n) + ' ثانية';
+}
+
+function devModeCard(onlyWhenWarn: boolean) {
+  const c = S.config!;
+  const n = N();
+  const dm = devModeStatus(c.system.devModeRenewedAt, tvNow());
+  if (onlyWhenWarn && dm.known && !dm.warn) return '';
+  if (!dm.known) {
+    return '<section class="s"><div class="card warn"><h2>متى جُدّد وضع المطوّر آخر مرة؟</h2><p>تطبيق ذكر مثبّت بوضع المطوّر من LG، ومدته ٩٩٩ ساعة (نحو ٤١ يومًا). إذا انتهت يحذف التلفاز التطبيق. سجّل تاريخ آخر تجديد لنذكّرك قبل الانتهاء بأسبوع.</p>' +
+      '<div class="btns"><button class="btn honey" data-a="devToday">جدّدته اليوم</button><button class="btn ghost" data-a="devDate">اختر تاريخًا</button></div></div></section>';
+  }
+  const days = Math.max(0, Math.floor((dm.msLeft || 0) / 86400000));
+  const end = gregText(dm.expiresAt!, OFF(), n);
+  if (dm.warn) {
+    return '<section class="s"><div class="card bad"><h2>' + (dm.expired ? 'انتهى وضع المطوّر' : 'وضع المطوّر ينتهي بعد ' + esc(daysText(days, n))) + '</h2>' +
+      '<p>' + (dm.expired ? 'انتهى يوم ' : 'ينتهي يوم ') + esc(end) + '. إذا انتهى تحذف الشاشة التطبيق. جدّده من تطبيق Developer Mode على التلفاز (Extend)، ثم اضغط الزر أدناه.</p>' +
+      '<button class="btn danger" data-a="devToday">جدّدته اليوم</button></div></section>';
+  }
+  return '<section class="s"><div class="card"><h2>وضع المطوّر</h2><p>ينتهي يوم ' + esc(end) + ' (بعد ' + esc(daysText(days, n)) + '). يظهر تنبيه هنا وعلى الشاشة قبل الانتهاء بأسبوع.</p>' +
+    '<div class="btns"><button class="btn ghost" data-a="devToday">جدّدته اليوم</button><button class="btn ghost" data-a="devDate">اختر تاريخًا</button></div></div></section>';
+}
+
+/* ---------------- tab: announcements ---------------- */
+function tabAnn() {
+  const c = S.config!;
+  const now = tvNow();
+  const today = todayIso();
+  let h = header('الإعلانات');
+  const u = c.urgent && c.urgent.until > now ? c.urgent : null;
+  h += '<section class="s"><div class="card ' + (u ? 'bad' : '') + '"><h2>التنبيه العاجل</h2>' +
+    (u ? '<p>' + esc(u.text) + '</p><p>يظهر حتى ' + tt(u.until) + '</p><div class="btns"><button class="btn ghost" data-a="urgent">تعديل</button><button class="btn danger" data-a="urgentOff">إيقاف الآن</button></div>'
+      : '<p>رسالة قصيرة تحلّ محل المحتوى المعتاد على الشاشة لمدة محددة، مثل: «الصلاة على جنازة بعد العصر».</p><button class="btn ghost" data-a="urgent">كتابة تنبيه عاجل</button>') + '</div></section>';
+  h += '<section class="s"><div class="top-row"><h2>الإعلانات (' + digits(c.announcements.length, N()) + ')</h2><button class="btn honey small" data-a="newAnn">إعلان جديد</button></div>';
+  if (!c.announcements.length) h += '<div class="card"><p>لا توجد إعلانات. الإعلان يظهر في اللوحة الوسطى بالتناوب مع باقي المحتوى.</p></div>';
+  else {
+    h += '<div class="card flush">' + c.announcements.slice().sort((a, b) => b.createdAt - a.createdAt).map((a) => {
+      const live = a.enabled && (!a.startDate || a.startDate <= today) && (!a.endDate || a.endDate >= today);
+      const when = (a.startDate ? 'من ' + a.startDate : '') + (a.endDate ? ' إلى ' + a.endDate : '') || 'بلا تاريخ انتهاء';
+      return '<div class="row"><div class="grow"><span class="t">' + esc(a.title || a.text.slice(0, 40)) + '</span><span class="d">' + (live ? 'ظاهر الآن' : a.enabled ? 'مجدول' : 'متوقف') + ' · ' + esc(when) + '</span></div>' +
+        '<button class="btn ghost small" data-a="editAnn" data-id="' + esc(a.id) + '">تعديل</button></div>';
+    }).join('') + '</div>';
+  }
+  return h + '</section>';
+}
+
+/* ---------------- tab: content ---------------- */
+const KIND_AR: Record<ContentKind, string> = { ayah: 'آية', hadith: 'حديث', dhikr: 'ذكر', postPrayerAdhkar: 'أذكار بعد الصلاة', reminder: 'تذكير' };
+function tabContent() {
+  const c = S.config!;
+  let h = header('المحتوى الشرعي');
+  h += '<section class="s"><div class="card warn"><h2>لا يظهر نص على الشاشة قبل اعتماده</h2><p>أضف النص ومصدره كما هو من الكتاب، ثم يراجعه الشيخ. بعد مراجعته يضغط أي شخص لديه الرمز «اعتماد» ويكتب اسم المراجع. أي تعديل لاحق يعيد النص إلى «بانتظار الاعتماد». التطبيق لا يكتب ولا يقترح نصوصًا شرعية.</p></div>' +
+    '<div class="top-row"><h2>النصوص (' + digits(c.content.length, N()) + ')</h2><button class="btn honey small" data-a="newContent">نص جديد</button></div></section>';
+  const groups: [string, ContentItem[]][] = [
+    ['بانتظار اعتماد الشيخ', c.content.filter((x) => x.status === 'draft')],
+    ['معتمد ويظهر على الشاشة', c.content.filter((x) => x.status === 'approved')],
+    ['موقوف', c.content.filter((x) => x.status === 'retired')],
+  ];
+  for (const [title, list] of groups) {
+    if (!list.length) continue;
+    h += '<section class="s"><h3>' + title + '</h3><div class="card flush">' + list.map((it) =>
+      '<div class="row"><div class="grow"><span class="d"><span class="badge ' + it.status + '">' + KIND_AR[it.kind] + '</span> ' + esc(it.source || 'بدون مصدر') + (it.approvedBy ? ' · اعتمده ' + esc(it.approvedBy) : '') + '</span>' +
+      '<span class="amiri">' + esc(it.text.length > 140 ? it.text.slice(0, 140) + '…' : it.text) + '</span></div>' +
+      '<button class="btn ghost small" data-a="openContent" data-id="' + esc(it.id) + '">فتح</button></div>').join('') + '</div></section>';
+  }
+  if (!c.content.length) h += '<section class="s"><div class="card"><p>لا توجد نصوص بعد. حتى تُعتمد نصوص يظهر على الشاشة مكان فارغ مكتوب عليه «بانتظار اعتماد الشيخ».</p></div></section>';
+  return h;
+}
+
+/* ---------------- tab: prayer settings ---------------- */
+function tabPrayer() {
+  const c = S.config!;
+  const s = c.settings;
+  let h = header('الصلاة والإقامة');
+  h += '<section class="s"><p class="help">الأوقات محسوبة بتقويم أم القرى (الفجر ١٨٫٥°، العشاء بعد المغرب بـ ٩٠ دقيقة و١٢٠ في رمضان). استخدم «التصحيح» فقط لمطابقة التقويم الرسمي.</p></section>';
+  for (const id of PRAYER_IDS) {
+    const p = s.prayers[id];
+    const fixed = p.iqama.kind === 'fixed';
+    h += '<section class="s"><h3>' + PRAYER_NAMES_AR[id] + '</h3><div class="card">' +
+      '<div class="two"><label class="f">الإقامة<select id="' + id + '_kind"><option value="offset"' + (fixed ? '' : ' selected') + '>بعد الأذان بدقائق</option><option value="fixed"' + (fixed ? ' selected' : '') + '>وقت ثابت</option></select></label>' +
+      '<label class="f">' + (fixed ? 'الوقت' : 'الدقائق') + '<input id="' + id + '_iq" ' + (fixed ? 'type="time" value="' + esc((p.iqama as any).time) + '"' : 'type="number" inputmode="numeric" min="0" max="90" value="' + (p.iqama as any).minutes + '"') + '></label></div>' +
+      '<div class="two"><label class="f">تصحيح الأذان (دقائق)<input id="' + id + '_corr" type="number" inputmode="numeric" min="-30" max="30" value="' + p.correctionMinutes + '"></label>' +
+      '<label class="f">مدة الصلاة (دقائق)<input id="' + id + '_pray" type="number" inputmode="numeric" min="1" max="60" value="' + p.prayerMinutes + '"></label></div>' +
+      '<div class="two"><label class="f">شاشة الأذان (دقائق)<input id="' + id + '_adh" type="number" inputmode="numeric" min="0" max="10" value="' + p.adhanScreenMinutes + '"></label>' +
+      '<label class="f">أذكار بعد الصلاة (دقائق)<input id="' + id + '_adk" type="number" inputmode="numeric" min="0" max="30" value="' + p.adhkarMinutes + '"></label></div>' +
+      '<label class="chk"><input id="' + id + '_adkOn" type="checkbox"' + (p.adhkarEnabled ? ' checked' : '') + '>عرض أذكار بعد الصلاة</label></div></section>';
+  }
+  const j = s.jumuah;
+  h += '<section class="s"><h3>الجمعة</h3><div class="card"><label class="chk"><input id="j_on" type="checkbox"' + (j.enabled ? ' checked' : '') + '>تفعيل شاشة الجمعة</label>' +
+    '<div class="two"><label class="f">بداية الخطبة<select id="j_kind"><option value="dhuhr"' + (j.start.kind === 'dhuhr' ? ' selected' : '') + '>وقت الظهر</option><option value="fixed"' + (j.start.kind === 'fixed' ? ' selected' : '') + '>وقت ثابت</option></select></label>' +
+    '<label class="f">الوقت الثابت<input id="j_time" type="time" value="' + (j.start.kind === 'fixed' ? esc(j.start.time) : '12:00') + '"></label></div>' +
+    '<div class="two"><label class="f">مدة الخطبة حتى الإقامة<input id="j_kh" type="number" min="5" max="90" value="' + j.khutbahMinutes + '"></label>' +
+    '<label class="f">مدة الصلاة<input id="j_pr" type="number" min="1" max="60" value="' + j.prayerMinutes + '"></label></div>' +
+    '<label class="f">أذكار بعد الجمعة (دقائق)<input id="j_adk" type="number" min="0" max="30" value="' + j.adhkarMinutes + '"></label></div></section>';
+  h += '<section class="s"><h3>رمضان والتاريخ</h3><div class="card">' +
+    '<label class="f">رمضان<select id="r_mode"><option value="auto"' + (s.ramadan.mode === 'auto' ? ' selected' : '') + '>تلقائي حسب أم القرى</option><option value="on"' + (s.ramadan.mode === 'on' ? ' selected' : '') + '>مفعّل يدويًا</option><option value="off"' + (s.ramadan.mode === 'off' ? ' selected' : '') + '>متوقف يدويًا</option></select></label>' +
+    '<label class="f">زيادة العشاء في رمضان (دقائق)<input id="r_isha" type="number" min="0" max="60" value="' + s.ramadan.ishaExtraMinutes + '"></label>' +
+    '<div class="two"><label class="f">تعديل التاريخ الهجري (أيام)<input id="h_off" type="number" min="-2" max="2" value="' + s.hijriOffsetDays + '"></label>' +
+    '<label class="f">يتغير التاريخ الهجري<select id="h_rule"><option value="midnight"' + (s.hijriDateChange === 'midnight' ? ' selected' : '') + '>منتصف الليل</option><option value="maghrib"' + (s.hijriDateChange === 'maghrib' ? ' selected' : '') + '>عند المغرب</option></select></label></div>' +
+    '<div class="two"><label class="f">تصحيح الشروق (دقائق)<input id="sun_corr" type="number" min="-30" max="30" value="' + s.sunriseCorrectionMinutes + '"></label>' +
+    '<label class="f">تنبيه الإقامة (دقائق)<input id="cue" type="number" min="0" max="5" value="' + s.iqamaCueMinutes + '"></label></div></div></section>';
+  h += '<section class="s"><button class="btn primary" data-a="saveSettings">حفظ إعدادات الصلاة</button><div id="setErr" class="err-text"></div></section>';
+  return h;
+}
+
+function readSettings(): Settings {
+  const s: Settings = JSON.parse(JSON.stringify(S.config!.settings));
+  for (const id of PRAYER_IDS) {
+    const p = s.prayers[id];
+    const kind = val(id + '_kind');
+    const curFixed = p.iqama.kind === 'fixed';
+    if (kind === 'fixed') p.iqama = { kind: 'fixed', time: curFixed ? val(id + '_iq') : '00:00' };
+    else p.iqama = { kind: 'offset', minutes: curFixed ? 20 : intVal(id + '_iq') };
+    p.correctionMinutes = intVal(id + '_corr');
+    p.prayerMinutes = intVal(id + '_pray');
+    p.adhanScreenMinutes = intVal(id + '_adh');
+    p.adhkarMinutes = intVal(id + '_adk');
+    p.adhkarEnabled = checked(id + '_adkOn');
+  }
+  s.jumuah.enabled = checked('j_on');
+  s.jumuah.start = val('j_kind') === 'fixed' ? { kind: 'fixed', time: val('j_time') } : { kind: 'dhuhr' };
+  s.jumuah.khutbahMinutes = intVal('j_kh');
+  s.jumuah.prayerMinutes = intVal('j_pr');
+  s.jumuah.adhkarMinutes = intVal('j_adk');
+  s.ramadan.mode = val('r_mode') as Settings['ramadan']['mode'];
+  s.ramadan.ishaExtraMinutes = intVal('r_isha');
+  s.hijriOffsetDays = intVal('h_off');
+  s.hijriDateChange = val('h_rule') as Settings['hijriDateChange'];
+  s.sunriseCorrectionMinutes = intVal('sun_corr');
+  s.iqamaCueMinutes = intVal('cue');
+  return s;
+}
+
+/* ---------------- tab: more ---------------- */
+function tabMore() {
+  const c = S.config!;
+  const d = c.display;
+  const n = N();
+  let h = header('المزيد');
+  h += devModeCard(false);
+  h += '<section class="s"><h3>المسجد</h3><div class="card">' +
+    '<label class="f">اسم المسجد<input id="m_name" type="text" maxlength="120" value="' + esc(c.mosque.name) + '"></label>' +
+    '<label class="f">سطر تحت الاسم<input id="m_sub" type="text" maxlength="120" value="' + esc(c.mosque.subtitle) + '"></label>' +
+    '<label class="f">تنبيه المسجد <span class="h">يظهر في العمود الجانبي، مثل: نرجو إغلاق الجوال</span><input id="m_notice" type="text" maxlength="300" value="' + esc(c.mosque.notice) + '"></label>' +
+    '<label class="f">موضوع خطبة الجمعة<input id="m_kt" type="text" maxlength="160" value="' + esc(c.mosque.khutbahTitle) + '"></label>' +
+    '<label class="f">اسم الخطيب<input id="m_kb" type="text" maxlength="80" value="' + esc(c.mosque.khatib) + '"></label>' +
+    '<button class="btn primary" data-a="saveMosque">حفظ</button></div></section>';
+  const themeOpts = (sel: string, withAuto: boolean) => (withAuto ? '<option value="auto"' + (sel === 'auto' ? ' selected' : '') + '>تلقائي: نهار وليل</option>' : '') +
+    THEME_IDS.map((t) => '<option value="' + t + '"' + (sel === t ? ' selected' : '') + '>' + THEME_NAMES_AR[t] + '</option>').join('');
+  h += '<section class="s"><h3>الشاشة</h3><div class="card">' +
+    '<label class="f">المظهر<select id="d_theme">' + themeOpts(d.theme, true) + '</select></label>' +
+    '<div class="two"><label class="f">نهارًا<select id="d_day">' + themeOpts(d.dayTheme, false) + '</select></label><label class="f">ليلًا<select id="d_night">' + themeOpts(d.nightTheme, false) + '</select></label></div>' +
+    '<label class="f">الأرقام<select id="d_num"><option value="arabic"' + (d.numerals === 'arabic' ? ' selected' : '') + '>٠١٢٣ (عربية)</option><option value="latin"' + (d.numerals === 'latin' ? ' selected' : '') + '>0123</option></select></label>' +
+    '<label class="chk"><input id="d_24" type="checkbox"' + (d.clock24 ? ' checked' : '') + '>نظام ٢٤ ساعة</label>' +
+    '<label class="chk"><input id="d_sec" type="checkbox"' + (d.showSeconds ? ' checked' : '') + '>إظهار الثواني</label>' +
+    '<label class="chk"><input id="d_lt" type="checkbox"' + (d.showLastThird ? ' checked' : '') + '>إظهار ثلث الليل الأخير</label>' +
+    '<label class="chk"><input id="d_wx" type="checkbox"' + (d.weather.enabled ? ' checked' : '') + '>الطقس (يحتاج إنترنت، يختفي دونه)</label>' +
+    '<label class="f">مدة كل بطاقة (ثوانٍ)<input id="d_rot" type="number" min="5" max="300" value="' + d.rotateSeconds + '"></label>' +
+    '<button class="btn primary" data-a="saveDisplay">حفظ</button></div></section>';
+  const loc = c.settings.location;
+  h += '<section class="s"><h3>الموقع</h3><div class="card"><p>تُحسب الأوقات من هذا الموقع. الافتراضي: الرياض. غيّره فقط إذا كان المسجد في مدينة أخرى.</p>' +
+    '<label class="f">المدينة<input id="l_city" type="text" maxlength="40" value="' + esc(loc.city) + '"></label>' +
+    '<div class="two"><label class="f">خط العرض<input id="l_lat" type="text" inputmode="decimal" value="' + loc.latitude + '"></label><label class="f">خط الطول<input id="l_lon" type="text" inputmode="decimal" value="' + loc.longitude + '"></label></div>' +
+    '<button class="btn ghost" data-a="useGps">استخدم موقع الجوال</button><button class="btn primary" data-a="saveLoc">حفظ الموقع</button></div></section>';
+  const skew = S.serverSkewMs + c.system.clockOffsetMs;
+  h += '<section class="s"><h3>الساعة</h3><div class="card"><p>وقت الشاشة <span class="num">' + tt(tvNow()) + '</span>' + (c.system.clockOffsetMs ? ' (مصحّح بـ ' + esc(fmtSkew(c.system.clockOffsetMs)) + ')' : '') + '. ' +
+    (Math.abs(skew) < 60000 ? 'مطابق لجوالك.' : 'يختلف عن جوالك بـ ' + esc(fmtSkew(skew)) + '.') + '</p>' +
+    '<div class="btns"><button class="btn ghost" data-a="syncClock">اضبط وقت الشاشة من جوالي</button>' + (c.system.clockOffsetMs ? '<button class="btn ghost" data-a="clearClock">إلغاء التصحيح</button>' : '') + '</div></div></section>';
+  h += healthCard();
+  h += '<section class="s"><h3>الأمان</h3><div class="card"><button class="btn ghost" data-a="changePin">تغيير الرمز السري</button><button class="btn ghost" data-a="logout">تسجيل الخروج من هذا الجوال</button>' +
+    '<p>نسيت الرمز؟ اضغط OK في جهاز التحكم واختر «إعادة تعيين رمز الجوال».</p></div></section>';
+  h += '<section class="s"><p class="help">ذكر ' + esc(__THEKR_VERSION__) + ' · بيانات الطقس من Open-Meteo.com (CC BY 4.0) · الخطوط IBM Plex Sans Arabic وAmiri (SIL OFL) · ' + digits(c.rev, n) + '</p></section>';
+  return h;
+}
+
+function healthCard() {
+  const st = S.status;
+  if (!st) return '';
+  const h = st.health;
+  const sv = st.service || {};
+  const n = N();
+  const dur = (ms: number) => { const m = Math.floor(ms / 60000); const dd = Math.floor(m / 1440); const hh = Math.floor((m % 1440) / 60); return (dd ? digits(dd, n) + ' يوم ' : '') + digits(hh, n) + ' ساعة ' + digits(m % 60, n) + ' دقيقة'; };
+  let rows = '<div class="row"><div class="grow"><span class="t">الخدمة على التلفاز</span><span class="d">تعمل منذ ' + dur(sv.uptimeMs || 0) + ' · ' + (sv.appConnected ? 'الشاشة متصلة' : 'الشاشة غير متصلة الآن') + ' · نسخة احتياطية: ' + (sv.backup && sv.backup.ok ? 'تعمل' : sv.backup && sv.backup.ok === false ? 'لا تعمل' : 'لم تُجرب') + '</span></div></div>';
+  if (h) {
+    rows += '<div class="row"><div class="grow"><span class="t">الشاشة</span><span class="d">تعمل منذ ' + dur(h.runningForMs || 0) + ' · أطول تشغيل ' + dur(h.longestRunMs || 0) + ' · عدد التشغيلات ' + digits(h.launches || 0, n) + '</span></div></div>' +
+      '<div class="row"><div class="grow"><span class="t">الانقطاعات</span><span class="d">' + digits(h.gaps || 0, n) + ' انقطاع (أطولها ' + dur(h.longestGapMs || 0) + ') · الخدمة ' + digits(h.serviceLost || 0, n) + ' · الشبكة ' + digits(h.offlineCount || 0, n) + ' · قفزات الساعة ' + digits(h.clockJumps || 0, n) + '</span></div></div>';
+  }
+  return '<section class="s"><h3>الموثوقية</h3><div class="card flush">' + rows + '</div><button class="btn ghost small" data-a="healthLog">السجل التفصيلي</button></section>';
+}
+
+/* ---------------- sheets (forms) ---------------- */
+function renderSheet(): string {
+  const sh = S.sheet!;
+  const c = S.config!;
+  let h = '';
+  if (sh.kind === 'ann') {
+    const a: Announcement = sh.data || { id: '', title: '', text: '', startDate: '', endDate: '', enabled: true, createdAt: 0 };
+    h = '<h2>' + (a.id ? 'تعديل إعلان' : 'إعلان جديد') + '</h2>' +
+      '<label class="f">العنوان<input id="a_title" type="text" maxlength="80" value="' + esc(a.title) + '"></label>' +
+      '<label class="f">النص<textarea id="a_text" maxlength="400">' + esc(a.text) + '</textarea></label>' +
+      '<div class="two"><label class="f">من<input id="a_start" type="date" value="' + esc(a.startDate) + '"></label><label class="f">إلى<input id="a_end" type="date" value="' + esc(a.endDate) + '"></label></div>' +
+      '<label class="chk"><input id="a_on" type="checkbox"' + (a.enabled ? ' checked' : '') + '>ظاهر</label>' +
+      '<div class="btns"><button class="btn primary" data-a="saveAnn" data-id="' + esc(a.id) + '">حفظ</button>' + (a.id ? '<button class="btn danger" data-a="delAnn" data-id="' + esc(a.id) + '">حذف</button>' : '') + '<button class="btn ghost" data-a="close">إلغاء</button></div>';
+  } else if (sh.kind === 'urgent') {
+    const u = c.urgent;
+    h = '<h2>تنبيه عاجل</h2><label class="f">النص<textarea id="u_text" maxlength="300">' + esc(u ? u.text : '') + '</textarea></label>' +
+      '<label class="f">يظهر لمدة<select id="u_dur"><option value="30">٣٠ دقيقة</option><option value="60" selected>ساعة</option><option value="120">ساعتان</option><option value="240">٤ ساعات</option><option value="720">١٢ ساعة</option><option value="1440">يوم</option><option value="4320">٣ أيام</option></select></label>' +
+      '<div class="btns"><button class="btn danger" data-a="saveUrgent">إظهار على الشاشة</button><button class="btn ghost" data-a="close">إلغاء</button></div>';
+  } else if (sh.kind === 'content') {
+    const it: ContentItem = sh.data || { id: '', kind: 'dhikr', text: '', source: '', status: 'draft' };
+    const kinds = (Object.keys(KIND_AR) as ContentKind[]).map((k) => '<option value="' + k + '"' + (it.kind === k ? ' selected' : '') + '>' + KIND_AR[k] + '</option>').join('');
+    h = '<h2>' + (it.id ? 'نص' : 'نص جديد') + (it.id ? ' <span class="badge ' + it.status + '">' + (it.status === 'approved' ? 'معتمد' : it.status === 'retired' ? 'موقوف' : 'بانتظار الاعتماد') + '</span>' : '') + '</h2>' +
+      (it.status === 'approved' ? '<p class="help">اعتمده ' + esc(it.approvedBy || '') + ' في ' + esc(it.approvedAt || '') + '. أي تعديل يعيده إلى «بانتظار الاعتماد».</p>' : '') +
+      '<label class="f">النوع<select id="c_kind">' + kinds + '</select></label>' +
+      '<label class="f">النص كما في المصدر<textarea id="c_text" class="amiri" maxlength="1200">' + esc(it.text) + '</textarea></label>' +
+      '<label class="f">المصدر <span class="h">الكتاب ورقم الحديث أو السورة والآية</span><input id="c_src" type="text" maxlength="200" value="' + esc(it.source) + '"></label>' +
+      '<label class="f">الدرجة (للأحاديث)<input id="c_grade" type="text" maxlength="80" value="' + esc(it.grading || '') + '"></label>' +
+      '<div class="btns"><button class="btn primary" data-a="saveContent" data-id="' + esc(it.id) + '">حفظ كمسودة</button>' + (it.id ? '<button class="btn danger" data-a="delContent" data-id="' + esc(it.id) + '">حذف</button>' : '') + '<button class="btn ghost" data-a="close">إلغاء</button></div>';
+    if (it.id && it.status !== 'approved') {
+      h += '<div class="card"><h2>اعتماد بعد مراجعة الشيخ</h2><p>اعتمد فقط نصًا راجعه الشيخ مع مصدره. سيظهر على الشاشة باسم المراجع وتاريخ اليوم.</p>' +
+        '<label class="f">اسم المراجع<input id="c_by" type="text" maxlength="80" value="' + esc(LS.get('reviewer') || '') + '"></label>' +
+        '<label class="chk"><input id="c_conf" type="checkbox">راجع الشيخ النص والمصدر كما هما أعلاه</label>' +
+        '<button class="btn honey" data-a="approveContent" data-id="' + esc(it.id) + '">اعتماد وإظهار على الشاشة</button></div>';
+    } else if (it.status === 'approved') {
+      h += '<button class="btn ghost" data-a="retireContent" data-id="' + esc(it.id) + '">إيقاف عرضه</button>';
+    }
+  } else if (sh.kind === 'iqToday') {
+    const id = sh.data as PrayerId;
+    const d = buildDaySchedule(c.settings, localEpochDay(tvNow(), OFF()), c.overrides);
+    const ov = c.overrides.find((o) => o.date === d.date && o.prayer === id && o.kind === 'iqamaTime') as any;
+    const cur = new Date(d.prayers[id].iqama + OFF() * 60000).toISOString().slice(11, 16);
+    h = '<h2>إقامة ' + PRAYER_NAMES_AR[id] + ' اليوم فقط</h2><p class="help">يعود الوقت تلقائيًا إلى المعتاد غدًا. الأذان ' + tt(d.prayers[id].adhan) + '.</p>' +
+      '<label class="f">وقت الإقامة<input id="o_time" type="time" value="' + (ov ? ov.time : cur) + '"></label>' +
+      '<div class="btns"><button class="btn primary" data-a="saveIqToday" data-p="' + id + '">حفظ</button>' + (ov ? '<button class="btn ghost" data-a="clearIqToday" data-p="' + id + '">الرجوع للمعتاد</button>' : '') + '<button class="btn ghost" data-a="close">إلغاء</button></div>';
+  } else if (sh.kind === 'devDate') {
+    h = '<h2>تاريخ آخر تجديد لوضع المطوّر</h2><label class="f">التاريخ<input id="dv_date" type="date" value="' + todayIso() + '"></label>' +
+      '<div class="btns"><button class="btn primary" data-a="saveDevDate">حفظ</button><button class="btn ghost" data-a="close">إلغاء</button></div>';
+  } else if (sh.kind === 'pin') {
+    h = '<h2>تغيير الرمز السري</h2><label class="f">الرمز الحالي<input id="p_old" class="pinbox" type="password" inputmode="numeric" maxlength="8"></label>' +
+      '<label class="f">الرمز الجديد<input id="p_new" class="pinbox" type="password" inputmode="numeric" maxlength="8"></label>' +
+      '<label class="f">أعد الرمز الجديد<input id="p_new2" class="pinbox" type="password" inputmode="numeric" maxlength="8"></label>' +
+      '<p class="help">بعد التغيير تخرج كل الجوالات الأخرى وتحتاج الرمز الجديد.</p>' +
+      '<div class="btns"><button class="btn primary" data-a="savePin">تغيير</button><button class="btn ghost" data-a="close">إلغاء</button></div>';
+  } else if (sh.kind === 'confirm') {
+    h = '<h2>' + esc(sh.data.title) + '</h2><p class="help">' + esc(sh.data.text) + '</p><div class="btns"><button class="btn danger" data-a="confirmYes">' + esc(sh.data.yes) + '</button><button class="btn ghost" data-a="close">إلغاء</button></div>';
+  } else if (sh.kind === 'log') {
+    const ev = (S.status && S.status.health && S.status.health.recent) || [];
+    h = '<h2>سجل الموثوقية</h2><div class="mono">' + esc(ev.slice().reverse().map((e: any) => new Date(e.at).toISOString().slice(0, 16).replace('T', ' ') + 'Z  ' + e.type + (e.detail ? '  ' + e.detail : '')).join('\n') || 'لا أحداث بعد') + '</div>' +
+      '<button class="btn ghost" data-a="close">إغلاق</button>';
+  }
+  return '<div class="sheet" data-a="closeBg"><div class="panel" role="dialog" aria-modal="true">' + h + '</div></div>';
+}
+
+let pendingConfirm: (() => void) | null = null;
+function confirmThen(title: string, text: string, yes: string, fn: () => void) {
+  pendingConfirm = fn;
+  S.sheet = { kind: 'confirm', data: { title, text, yes } };
+  render();
+}
+
+/* ---------------- actions ---------------- */
+async function action(a: string, el: HTMLElement) {
+  const c = S.config;
+  const id = el.getAttribute('data-id') || '';
+  const pid = el.getAttribute('data-p') as PrayerId;
+  switch (a) {
+    case 'retry': await start(); return;
+    case 'pinSetup': await doLogin(true); return;
+    case 'pinLogin': await doLogin(false); return;
+    case 'close': S.sheet = null; render(); return;
+    case 'closeBg': return;
+    case 'confirmYes': { const f = pendingConfirm; pendingConfirm = null; S.sheet = null; if (f) f(); return; }
+  }
+  if (!c) return;
+  const now = tvNow();
+  let st: ReturnType<typeof computeState> | null = null;
+  try { st = computeState(c.settings, c.overrides, now); } catch (e) { st = null; }
+  switch (a) {
+    case 'startIqama':
+      if (st && st.prayer) { const p = st.prayer; const day = isoDate(st.today.epochDay); confirmThen('بدء الإقامة الآن؟', 'تنتقل الشاشة إلى الإقامة ثم شاشة الصلاة لصلاة ' + PRAYER_NAMES_AR[p] + '.', 'ابدأ الإقامة', () => { void op({ op: 'override.add', override: { kind: 'startIqamaNow', date: day, prayer: p, at: tvNow() } }, 'بدأت الإقامة'); }); }
+      return;
+    case 'endPrayer':
+      if (st && st.prayer) { const p = st.prayer; const day = isoDate(st.today.epochDay); confirmThen('انتهت الصلاة؟', 'تعود الشاشة إلى أذكار بعد الصلاة ثم العرض المعتاد.', 'انتهت الصلاة', () => { void op({ op: 'override.add', override: { kind: 'endPrayerNow', date: day, prayer: p, at: tvNow() } }, 'تم'); }); }
+      return;
+    case 'urgent': S.sheet = { kind: 'urgent' }; render(); return;
+    case 'urgentOff': await op({ op: 'urgent', urgent: null }, 'أُوقف التنبيه'); return;
+    case 'saveUrgent': {
+      const text = val('u_text').trim();
+      if (!text) { toast('اكتب نص التنبيه', true); return; }
+      await op({ op: 'urgent', urgent: { text, until: tvNow() + intVal('u_dur') * 60000 } }, 'التنبيه ظاهر على الشاشة');
+      return;
+    }
+    case 'newAnn': S.tab = 'ann'; S.sheet = { kind: 'ann' }; render(); return;
+    case 'editAnn': S.sheet = { kind: 'ann', data: c.announcements.find((x) => x.id === id) }; render(); return;
+    case 'saveAnn': {
+      const old = c.announcements.find((x) => x.id === id);
+      const item: Announcement = { id: id || uid(), title: val('a_title').trim(), text: val('a_text').trim(), startDate: val('a_start'), endDate: val('a_end'), enabled: checked('a_on'), createdAt: old ? old.createdAt : 0 };
+      await op({ op: 'announcement.upsert', item }, 'حُفظ الإعلان');
+      return;
+    }
+    case 'delAnn': confirmThen('حذف الإعلان؟', 'لا يمكن التراجع.', 'حذف', () => { void op({ op: 'announcement.delete', id }, 'حُذف'); }); return;
+    case 'newContent': S.sheet = { kind: 'content' }; render(); return;
+    case 'openContent': S.sheet = { kind: 'content', data: c.content.find((x) => x.id === id) }; render(); return;
+    case 'saveContent': {
+      const item: ContentItem = { id: id || uid(), kind: val('c_kind') as ContentKind, text: val('c_text').trim(), source: val('c_src').trim(), status: 'draft' };
+      const g = val('c_grade').trim(); if (g) item.grading = g;
+      if (await op({ op: 'content.upsert', item }, 'حُفظ كمسودة بانتظار الاعتماد')) { S.sheet = { kind: 'content', data: S.config!.content.find((x) => x.id === item.id) }; render(); }
+      return;
+    }
+    case 'approveContent': {
+      const by = val('c_by').trim();
+      if (!checked('c_conf')) { toast('أكّد أن الشيخ راجع النص والمصدر', true); return; }
+      if (!by) { toast('اكتب اسم المراجع', true); return; }
+      LS.set('reviewer', by);
+      await op({ op: 'content.approve', id, approvedBy: by, today: todayIso() }, 'اعتُمد ويظهر على الشاشة');
+      return;
+    }
+    case 'retireContent': await op({ op: 'content.retire', id }, 'أُوقف عرضه'); return;
+    case 'delContent': confirmThen('حذف النص؟', 'لا يمكن التراجع.', 'حذف', () => { void op({ op: 'content.delete', id }, 'حُذف'); }); return;
+    case 'iqToday': S.sheet = { kind: 'iqToday', data: pid }; render(); return;
+    case 'saveIqToday': await op({ op: 'override.add', override: { kind: 'iqamaTime', date: todayIso(), prayer: pid, time: val('o_time') } }, 'عُدّلت إقامة اليوم'); return;
+    case 'clearIqToday': await op({ op: 'override.clear', date: todayIso(), prayer: pid }, 'عادت للمعتاد'); return;
+    case 'saveSettings': {
+      const s = readSettings();
+      const errs = validateSettings(s);
+      if (errs.length) { const e = document.getElementById('setErr'); if (e) e.textContent = errs.map((x) => x.path + ': ' + x.message).join(' · '); toast('راجع القيم المظللة', true); return; }
+      await op({ op: 'settings', settings: s }, 'حُفظت إعدادات الصلاة');
+      return;
+    }
+    case 'saveMosque':
+      await op({ op: 'mosque', mosque: { name: val('m_name'), subtitle: val('m_sub'), notice: val('m_notice'), khutbahTitle: val('m_kt'), khatib: val('m_kb') } });
+      return;
+    case 'saveDisplay': {
+      const d: DisplayConfig = { theme: val('d_theme') as DisplayConfig['theme'], dayTheme: val('d_day') as DisplayConfig['dayTheme'], nightTheme: val('d_night') as DisplayConfig['nightTheme'], numerals: val('d_num') as DisplayConfig['numerals'], clock24: checked('d_24'), showSeconds: checked('d_sec'), showLastThird: checked('d_lt'), rotateSeconds: intVal('d_rot'), weather: { enabled: checked('d_wx') } };
+      await op({ op: 'display', display: d });
+      return;
+    }
+    case 'useGps':
+      if (!navigator.geolocation) { toast('الجوال لا يدعم تحديد الموقع هنا', true); return; }
+      navigator.geolocation.getCurrentPosition((p) => {
+        (document.getElementById('l_lat') as HTMLInputElement).value = p.coords.latitude.toFixed(4);
+        (document.getElementById('l_lon') as HTMLInputElement).value = p.coords.longitude.toFixed(4);
+        toast('أُخذ الموقع، اضغط حفظ');
+      }, () => toast('تعذّر تحديد الموقع (المتصفح يطلب https غالبًا). اكتب الإحداثيات يدويًا', true));
+      return;
+    case 'saveLoc': {
+      const s: Settings = JSON.parse(JSON.stringify(c.settings));
+      s.location.city = val('l_city').trim() || s.location.city;
+      s.location.latitude = parseFloat(val('l_lat'));
+      s.location.longitude = parseFloat(val('l_lon'));
+      confirmThen('تغيير موقع الحساب؟', 'ستتغير كل أوقات الصلاة على الشاشة.', 'حفظ الموقع', () => { void op({ op: 'settings', settings: s }, 'حُفظ الموقع'); });
+      return;
+    }
+    case 'syncClock':
+      await measureSkew();
+      confirmThen('ضبط وقت الشاشة من جوالك؟', 'تأكد أن وقت جوالك صحيح. ستُصحّح الشاشة بفارق ' + fmtSkew(S.serverSkewMs) + '.', 'اضبط الوقت', () => { void op({ op: 'clock.offset', offsetMs: -S.serverSkewMs }, 'ضُبط وقت الشاشة'); });
+      return;
+    case 'clearClock': await op({ op: 'clock.offset', offsetMs: 0 }, 'أُلغي التصحيح'); return;
+    case 'devToday': await op({ op: 'devMode.renewed', at: tvNow() }, 'سُجّل التجديد'); return;
+    case 'devDate': S.sheet = { kind: 'devDate' }; render(); return;
+    case 'saveDevDate': {
+      const v = val('dv_date');
+      const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v);
+      if (!m) { toast('اختر تاريخًا', true); return; }
+      // Start of that day in mosque time: the exact hour is unknown, so the reminder errs early.
+      const at = Date.UTC(+m[1]!, +m[2]! - 1, +m[3]!, 0, 0) - OFF() * 60000;
+      await op({ op: 'devMode.renewed', at }, 'سُجّل التاريخ');
+      return;
+    }
+    case 'changePin': S.sheet = { kind: 'pin' }; render(); return;
+    case 'savePin': {
+      if (val('p_new') !== val('p_new2')) { toast('الرمزان الجديدان غير متطابقين', true); return; }
+      try {
+        const j = await call('/api/pin/change', { oldPin: val('p_old'), newPin: val('p_new') });
+        session = j.session; LS.set('session', session); S.sheet = null; toast('تغيّر الرمز'); openEvents(); render();
+      } catch (e) { toast((e as Error).message === 'wrong pin' ? 'الرمز الحالي غير صحيح' : (e as Error).message, true); }
+      return;
+    }
+    case 'logout':
+      confirmThen('تسجيل الخروج؟', 'ستحتاج الرمز السري للدخول مرة أخرى.', 'خروج', async () => {
+        try { await call('/api/logout', {}); } catch (e) { /* ignore */ }
+        session = null; LS.set('session', null); if (es) es.close(); await hello(); render();
+      });
+      return;
+    case 'healthLog': try { const j = await call('/api/status'); S.status = j.status; } catch (e) { /* ignore */ } S.sheet = { kind: 'log' }; render(); return;
+  }
+}
+
+document.addEventListener('click', (e) => {
+  const t = e.target as HTMLElement;
+  const tabBtn = t.closest('[data-tab]') as HTMLElement | null;
+  if (tabBtn) { S.tab = tabBtn.getAttribute('data-tab') as Tab; LS.set('tab', S.tab); S.sheet = null; render(); window.scrollTo(0, 0); return; }
+  const btn = t.closest('[data-a]') as HTMLElement | null;
+  if (!btn) return;
+  const a = btn.getAttribute('data-a')!;
+  if (a === 'closeBg') { if (t === btn) { S.sheet = null; render(); } return; }
+  if ((btn as HTMLButtonElement).disabled) return;
+  void action(a, btn);
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && !session) { const b = document.querySelector('[data-a=pinSetup],[data-a=pinLogin]') as HTMLElement | null; if (b) b.click(); }
+});
+
+/* ---------------- live tick ---------------- */
+setInterval(() => {
+  const el = document.getElementById('pvCount');
+  if (el) el.textContent = countdown(Number(el.getAttribute('data-to')) - tvNow(), N());
+  const meta = document.getElementById('meta');
+  if (meta && S.config) {
+    const skew = Math.abs(S.serverSkewMs + S.config.system.clockOffsetMs);
+    meta.innerHTML = 'وقت الشاشة <span class="num">' + tt(tvNow()) + '</span> · ' + (skew < 60000 ? 'مطابق لجوالك' : 'يختلف عن جوالك');
+  }
+}, 1000);
+// Refresh status (mode changes, health) every 30 s while open.
+setInterval(async () => {
+  if (!session || document.hidden) return;
+  try { const j = await call('/api/status'); S.status = j.status; S.online = true; } catch (e) { S.online = false; }
+  if (!S.sheet && S.tab === 'today') render();
+}, 30000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden && session) { void start(); } });
+
+async function start() {
+  if (!session) { await hello(); render(); return; }
+  await Promise.all([loadAll(), measureSkew()]);
+  if (!session) { await hello(); render(); return; }
+  openEvents();
+  render();
+}
+function route() { render(); }
+
+void start();

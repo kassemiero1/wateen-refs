@@ -1,0 +1,68 @@
+// Renders the TV screen in each state with a headless browser and saves PNGs
+// to test/output/. Uses a fixed clock so every state can be reached on demand.
+import { createRequire } from 'node:module';
+import path from 'node:path';
+import fs from 'node:fs';
+import { fileURLToPath } from 'node:url';
+const require = createRequire(import.meta.url);
+const { chromium } = require('playwright');
+
+const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+const out = path.join(root, 'test/output');
+fs.mkdirSync(out, { recursive: true });
+const svc = process.env.SVC || 'http://127.0.0.1:1';
+const scale = Number(process.env.SCALE || 1);
+
+const R = (y, m, d, hh, mm, ss = 0) => Date.UTC(y, m - 1, d, hh - 3, mm, ss); // Riyadh wall time → epoch
+const shots = [
+  ['normal-day', R(2026, 12, 16, 12, 30), {}],
+  ['normal-night', R(2026, 12, 16, 20, 10), { rotate: 1 }],
+  ['adhan', R(2026, 12, 16, 14, 47, 40), {}],
+  ['iqama-countdown', R(2026, 12, 16, 14, 55, 12), {}],
+  ['iqama', R(2026, 12, 16, 15, 7, 20), {}],
+  ['prayer', R(2026, 12, 16, 15, 12), {}],
+  ['adhkar', R(2026, 12, 16, 15, 21), {}],
+  ['friday-khutbah', R(2026, 12, 18, 11, 58), {}],
+  ['ramadan', R(2027, 2, 15, 13, 0), {}],
+  ['devmode-warning', R(2026, 12, 16, 12, 30), { devMode: R(2026, 11, 8, 12, 0) }],
+  ['overlay', R(2026, 12, 16, 12, 30), { overlay: '1' }],
+  ['diagnostics', R(2026, 12, 16, 12, 30), { overlay: 'diag' }],
+  ['theme-mihrab', R(2026, 12, 16, 12, 30), { theme: 'mihrab' }],
+  ['theme-hajar', R(2026, 12, 16, 12, 30), { theme: 'hajar' }],
+  ['with-content', R(2026, 12, 16, 12, 30), { sample: true }],
+];
+const only = process.argv[2];
+
+const browser = await chromium.launch();
+for (const [name, at, o] of shots) {
+  if (only && !name.includes(only)) continue;
+  const ctx = await browser.newContext({ viewport: { width: 1920, height: 1080 }, deviceScaleFactor: scale });
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(String(e)));
+  page.on('console', (m) => { if (m.type() === 'error' && !/127\.0\.0\.1:1|ERR_CONNECTION|Failed to load resource|open-meteo/.test(m.text())) errors.push(m.text()); });
+  await page.clock.setFixedTime(at);
+  await page.addInitScript((o) => {
+    const c = { version: 1, rev: 1, mosque: { name: 'جامع الشيخ محمد بن عبدالعزيز الجميح', subtitle: 'الرياض', notice: 'نرجو إغلاق الجوال قبل الدخول', khutbahTitle: o.sample ? '[عنوان الخطبة يكتبه المسجد]' : '', khatib: '' } };
+    c.display = { theme: o.theme || 'auto', dayTheme: 'jidar', nightTheme: 'sajjad', numerals: 'arabic', clock24: false, showSeconds: true, showLastThird: true, rotateSeconds: o.rotate ? 1000 : 20, weather: { enabled: true } };
+    c.system = { devModeRenewedAt: o.devMode || null, pinHash: null, pinSalt: null, sessions: [], pairToken: null, clockOffsetMs: 0 };
+    if (o.sample) {
+      c.announcements = [{ id: 'a1', title: 'درس أسبوعي', text: '[مثال إعلان: درس بعد صلاة المغرب يوم الاثنين]', startDate: '', endDate: '', enabled: true, createdAt: 1 }];
+      c.content = [{ id: 'x', kind: 'reminder', text: '[نص تجريبي للاختبار فقط، ليس نصًا شرعيًا]', source: '[المصدر]', status: 'approved', approvedBy: 'اختبار', approvedAt: '2026-12-16' }];
+    }
+    localStorage.setItem('thekr.config', JSON.stringify(c));
+    localStorage.setItem('thekr.weather', JSON.stringify({ at: Date.now(), temp: 21, feels: 20, code: 2, isDay: true, dust: null }));
+  }, o);
+  const q = '?svc=' + encodeURIComponent(svc) + (o.overlay ? '&overlay=' + o.overlay : '');
+  await page.goto('file://' + path.join(root, 'dist/app/index.html') + q);
+  await page.waitForTimeout(o.sample ? 300 : 1200);
+  if (o.sample) {
+    // Show the announcement card first, then the approved sample.
+    await page.evaluate(() => { const t = window.__thekr; const c = t.config; c.display.rotateSeconds = 300; t.config = c; });
+    await page.waitForTimeout(900);
+  }
+  await page.screenshot({ path: path.join(out, name + '.png') });
+  console.log((errors.length ? '✗ ' : '✓ ') + name + (errors.length ? '  ' + errors.join(' | ') : ''));
+  await ctx.close();
+}
+await browser.close();
