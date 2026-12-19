@@ -4,6 +4,8 @@
 
 import type { ContentItem, ContentKind } from './content.js';
 import { LIBRARY } from './library.js';
+import { defaultSchedulePrefs, type SchedulePrefs } from './scheduler.js';
+import { CONTENT_CATEGORIES, OCCASIONS } from './content.js';
 import { buildDaySchedule, type DaySchedule } from './schedule.js';
 import {
   defaultSettings, PRAYER_IDS, validateOverride, validateSettings, pruneOverrides,
@@ -90,6 +92,12 @@ export interface ThekrConfig {
   content: ContentItem[];
   /** Ids of built-in library texts the manager chose not to show. */
   libraryHidden: string[];
+  /** Library texts that ship hidden but the manager turned on. */
+  libraryShown: string[];
+  /** Ids of built-in texts the manager pinned. */
+  libraryPinned: string[];
+  /** How the scheduler picks texts. */
+  contentPrefs: SchedulePrefs;
   overrides: Override[];
   system: SystemConfig;
 }
@@ -111,6 +119,9 @@ export function defaultConfig(): ThekrConfig {
     urgent: null,
     content: [],
     libraryHidden: [],
+    libraryShown: [],
+    libraryPinned: [],
+    contentPrefs: defaultSchedulePrefs(),
     overrides: [],
     system: { devModeRenewedAt: null, pinHash: null, pinSalt: null, sessions: [], pairToken: null, clockOffsetMs: 0 },
   };
@@ -145,8 +156,24 @@ export function validateContentItem(c: ContentItem): ValidationError[] {
   if (!isStr(c.source, 200) || !c.source.trim()) e.push({ path: 'source', message: 'المصدر مطلوب (الكتاب ورقم الحديث، أو السورة والآية)' });
   if (c.status !== 'active' && c.status !== 'hidden') e.push({ path: 'status', message: 'قيمة غير صحيحة' });
   if (c.months !== undefined && !(Array.isArray(c.months) && c.months.every((m) => Number.isInteger(m) && m >= 1 && m <= 12))) e.push({ path: 'months', message: 'الأشهر من ١ إلى ١٢' });
+  if (c.occasions !== undefined && !(Array.isArray(c.occasions) && c.occasions.every((o) => (OCCASIONS as readonly string[]).includes(o)))) e.push({ path: 'occasions', message: 'وقت غير معروف' });
+  if (c.category !== undefined && !CONTENT_CATEGORIES.includes(c.category)) e.push({ path: 'category', message: 'قسم غير معروف' });
+  if (c.priority !== undefined && ![1, 2, 3].includes(c.priority)) e.push({ path: 'priority', message: 'الأولوية ١ أو ٢ أو ٣' });
+  if (c.repeat !== undefined && !(Number.isInteger(c.repeat) && c.repeat > 0 && c.repeat < 1000)) e.push({ path: 'repeat', message: 'عدد المرات غير صحيح' });
+  if (c.explanation && !(c.explanationSource || '').trim()) e.push({ path: 'explanationSource', message: 'اكتب مصدر الفائدة أو الشرح' });
+  if ((c.startDate && parseIsoDate(c.startDate) === null) || (c.endDate && parseIsoDate(c.endDate) === null)) e.push({ path: 'startDate', message: 'التاريخ غير صحيح' });
+  for (const k of ['title', 'narrator', 'explanation', 'explanationSource', 'note'] as const) if (c[k] !== undefined && !isStr(c[k], k === 'explanation' ? 1200 : 200)) e.push({ path: k, message: 'النص طويل جدًا' });
   if (c.prayers !== undefined && !(Array.isArray(c.prayers) && c.prayers.every((p) => (PRAYER_IDS as readonly string[]).includes(p)))) e.push({ path: 'prayers', message: 'الصلاة غير معروفة' });
   if (c.grading !== undefined && !isStr(c.grading, 80)) e.push({ path: 'grading', message: 'الدرجة حتى ٨٠ حرفًا' });
+  return e;
+}
+
+export function validateSchedulePrefs(p: SchedulePrefs): ValidationError[] {
+  const e: ValidationError[] = [];
+  if (!p || !isBool(p.auto)) return [{ path: 'auto', message: 'قيمة غير صحيحة' }];
+  if (!Array.isArray(p.categoriesOff) || !p.categoriesOff.every((x) => CONTENT_CATEGORIES.includes(x))) e.push({ path: 'categoriesOff', message: 'قسم غير معروف' });
+  if (!(Number.isInteger(p.morningMinutesAfterSunrise) && p.morningMinutesAfterSunrise >= 0 && p.morningMinutesAfterSunrise <= 360)) e.push({ path: 'morningMinutesAfterSunrise', message: 'من ٠ إلى ٣٦٠ دقيقة' });
+  if (!(Number.isInteger(p.suhoorMinutes) && p.suhoorMinutes >= 10 && p.suhoorMinutes <= 180)) e.push({ path: 'suhoorMinutes', message: 'من ١٠ إلى ١٨٠ دقيقة' });
   return e;
 }
 
@@ -187,7 +214,10 @@ export function validateConfig(c: ThekrConfig): ValidationError[] {
   if (c.urgent !== null && !(c.urgent && isStr(c.urgent.text, 300) && Number.isFinite(c.urgent.until))) e.push({ path: 'urgent', message: 'التنبيه العاجل غير صحيح' });
   if (!Array.isArray(c.content) || c.content.length > 300) e.push({ path: 'content', message: 'الحد ٣٠٠ نص' });
   else c.content.forEach((it, i) => pre(`content.${i}`, validateContentItem(it)));
-  if (!Array.isArray(c.libraryHidden) || c.libraryHidden.length > 2000) e.push({ path: 'libraryHidden', message: 'قيمة غير صحيحة' });
+  if (!Array.isArray(c.libraryHidden) || c.libraryHidden.length > 5000) e.push({ path: 'libraryHidden', message: 'قيمة غير صحيحة' });
+  if (!Array.isArray(c.libraryShown) || c.libraryShown.length > 5000) e.push({ path: 'libraryShown', message: 'قيمة غير صحيحة' });
+  if (!Array.isArray(c.libraryPinned) || c.libraryPinned.length > 500) e.push({ path: 'libraryPinned', message: 'قيمة غير صحيحة' });
+  pre('contentPrefs', validateSchedulePrefs(c.contentPrefs));
   if (!Array.isArray(c.overrides) || c.overrides.length > 60) e.push({ path: 'overrides', message: 'الحد ٦٠ تعديلًا' });
   else c.overrides.forEach((o, i) => pre(`overrides.${i}`, validateOverride(o)));
   const s = c.system;
@@ -220,6 +250,9 @@ export function upgradeConfig(raw: unknown): ThekrConfig {
       return { ...rest, status: it && (it.status === 'retired' || it.status === 'hidden') ? 'hidden' : 'active', origin: 'mosque' };
     }) : d.content,
     libraryHidden: Array.isArray(r.libraryHidden) ? r.libraryHidden : [],
+    libraryShown: Array.isArray(r.libraryShown) ? r.libraryShown : [],
+    libraryPinned: Array.isArray(r.libraryPinned) ? r.libraryPinned : [],
+    contentPrefs: { ...defaultSchedulePrefs(), ...(r.contentPrefs || {}) },
     system: { ...d.system, ...(r.system || {}) },
     settings: r.settings ? { ...d.settings, ...r.settings } : d.settings,
   } as ThekrConfig;
@@ -243,6 +276,8 @@ export type ConfigOp =
   | { op: 'content.upsert'; item: ContentItem }
   | { op: 'content.delete'; id: string }
   | { op: 'content.show'; id: string; show: boolean }
+  | { op: 'content.pin'; id: string; pinned: boolean }
+  | { op: 'contentPrefs'; prefs: SchedulePrefs }
   | { op: 'override.add'; override: Override }
   | { op: 'override.clear'; date: string; prayer: PrayerId }
   | { op: 'devMode.renewed'; at: number }
@@ -298,6 +333,17 @@ export function applyOp(c: ThekrConfig, op: ConfigOp, now: number): OpResult {
       if (op.item.grading && op.item.grading.trim()) item.grading = op.item.grading.trim();
       if (op.item.months && op.item.months.length) item.months = op.item.months;
       if (op.item.prayers && op.item.prayers.length) item.prayers = op.item.prayers;
+      const src = op.item;
+      if (src.category) item.category = src.category;
+      if (src.title && src.title.trim()) item.title = src.title.trim();
+      if (src.narrator && src.narrator.trim()) item.narrator = src.narrator.trim();
+      if (src.repeat) item.repeat = src.repeat;
+      if (src.explanation && src.explanation.trim()) { item.explanation = src.explanation.trim(); item.explanationSource = (src.explanationSource || '').trim(); }
+      if (src.occasions && src.occasions.length) item.occasions = src.occasions;
+      if (src.priority) item.priority = src.priority;
+      if (src.pinned) item.pinned = true;
+      if (src.startDate) item.startDate = src.startDate;
+      if (src.endDate) item.endDate = src.endDate;
       if (LIBRARY.some((x) => x.id === item.id)) return fail('لا يمكن تعديل نص من المكتبة المدمجة، يمكن إخفاؤه فقط', 'id');
       errs = validateContentItem(item);
       const i = n.content.findIndex((x) => x.id === item.id);
@@ -309,10 +355,27 @@ export function applyOp(c: ThekrConfig, op: ConfigOp, now: number): OpResult {
     case 'content.delete':
       n.content = n.content.filter((x) => x.id !== op.id);
       break;
+    case 'content.pin': {
+      if (LIBRARY.some((x) => x.id === op.id)) {
+        n.libraryPinned = n.libraryPinned.filter((x) => x !== op.id);
+        if (op.pinned) n.libraryPinned.push(op.id);
+        break;
+      }
+      const it = n.content.find((x) => x.id === op.id);
+      if (!it) return fail('النص غير موجود', 'id');
+      if (op.pinned) it.pinned = true; else delete it.pinned;
+      break;
+    }
+    case 'contentPrefs':
+      errs = validateSchedulePrefs(op.prefs);
+      n.contentPrefs = op.prefs;
+      break;
     case 'content.show': {
       if (LIBRARY.some((x) => x.id === op.id)) {
         n.libraryHidden = n.libraryHidden.filter((x) => x !== op.id);
+        n.libraryShown = n.libraryShown.filter((x) => x !== op.id);
         if (!op.show) n.libraryHidden.push(op.id);
+        else if (LIBRARY.some((x) => x.id === op.id && x.status === 'hidden')) n.libraryShown.push(op.id);
         break;
       }
       const it = n.content.find((x) => x.id === op.id);
@@ -398,6 +461,13 @@ export function themeFor(display: DisplayConfig, today: DaySchedule, now: number
 /** Every text the screen may use: the built-in library (minus hidden ones) and the mosque's own. */
 export function allContent(c: ThekrConfig): ContentItem[] {
   const hidden = new Set(c.libraryHidden);
-  const lib: ContentItem[] = LIBRARY.map((x): ContentItem => ({ ...x, origin: 'builtin', status: hidden.has(x.id) ? 'hidden' : x.status }));
+  const shown = new Set(c.libraryShown || []);
+  const pinned = new Set(c.libraryPinned);
+  const lib: ContentItem[] = LIBRARY.map((x): ContentItem => {
+    const status = hidden.has(x.id) ? 'hidden' : shown.has(x.id) ? 'active' : x.status;
+    const it: ContentItem = { ...x, origin: 'builtin', status };
+    if (pinned.has(x.id)) it.pinned = true;
+    return it;
+  });
   return lib.concat(c.content);
 }

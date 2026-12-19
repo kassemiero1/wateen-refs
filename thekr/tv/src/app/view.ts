@@ -2,8 +2,8 @@
 // strings, so the same code runs in tests and on the TV.
 
 import {
-  activeAnnouncements, allContent, buildDaySchedule, computeState, devModeStatus, displayableContent,
-  lastThirdOfNight, PRAYER_NAMES_AR, themeFor, DAY,
+  activeAnnouncements, allContent, buildDaySchedule, computeState, contentGroups, devModeStatus, linkedTafsir, displayableContent,
+  lastThirdOfNight, pickContent, postPrayerAdhkar, CATEGORY_NAMES_AR, OCCASION_NAMES_AR, PRAYER_NAMES_AR, themeFor, DAY,
   type ContentItem, type DisplayState, type PrayerId, type ThekrConfig, type ThemeId,
 } from '../../../core/src/index.js';
 import {
@@ -56,14 +56,61 @@ function pendingSlot(title: string, detail: string) {
   return '<div class="pending"><div class="pending-title">' + esc(title) + '</div><div class="pending-text">' + esc(detail) + '</div></div>';
 }
 
-function contentCard(it: ContentItem) {
-  const kindName: Record<string, string> = { ayah: 'آية', hadith: 'حديث', dhikr: 'ذكر', postPrayerAdhkar: 'أذكار بعد الصلاة', reminder: 'تذكير' };
-  const src = it.source + (it.grading ? ' · ' + it.grading : '');
-  return chip(kindName[it.kind] || 'تذكير', '') +
-    '<div class="content-body"><div class="approved-text">' + esc(it.text) + '</div><div class="approved-src">' + esc(src) + '</div></div>';
+const KIND_NAMES: Record<string, string> = { ayah: 'آية', hadith: 'حديث', dhikr: 'ذكر', postPrayerAdhkar: 'أذكار بعد الصلاة', reminder: 'تذكير' };
+
+/** Font size class from text length, so long texts still fit the panel. */
+function sizeClass(n: number): string {
+  return n > 520 ? ' sz-xs' : n > 340 ? ' sz-s' : n > 180 ? ' sz-m' : '';
+}
+
+/** Western digits inside library text (ayah numbers, references) follow the screen's numeral setting. */
+function nd(text: string, n: ThekrConfig['display']['numerals']): string {
+  return n === 'arabic' ? text.replace(/[0-9]/g, (d) => String.fromCharCode(0x0660 + Number(d))) : text;
+}
+
+function sourceLine(it: ContentItem): string {
+  return esc(it.source) + (it.grading ? ' · <span class="grade">' + esc(it.grading) + '</span>' : '');
+}
+
+/** One text with its title, narrator, source, grade, repeat count and optional explanation. */
+function contentCard(it: ContentItem, label: string, n: ThekrConfig['display']['numerals'], extra = '', tafsir: ContentItem[] = []) {
+  if (!(it.explanation && it.explanationSource) && tafsir.length) {
+    const t = tafsir[0]!;
+    it = { ...it, explanation: t.text, explanationSource: t.source };
+  }
+  const repeat = it.repeat && it.repeat > 1 ? '<span class="repeat">' + esc('يُقال ' + digits(it.repeat, n) + ' مرات') + '</span>' : '';
+  const expl = it.explanation && it.explanationSource
+    ? '<div class="fawaid"><div class="fawaid-h">الفائدة</div><div class="fawaid-t">' + esc(it.explanation) + '</div><div class="fawaid-s">' + esc(it.explanationSource) + '</div></div>'
+    : '';
+  const big = it.kind === 'dhikr' || it.kind === 'postPrayerAdhkar';
+  it = { ...it, text: nd(it.text, n), source: nd(it.source, n), explanationSource: it.explanationSource && nd(it.explanationSource, n), grading: it.grading && nd(it.grading, n) };
+  const len = it.text.length + (expl ? (it.explanation || '').length : 0);
+  return chip(label, it.title || '') +
+    '<div class="content-body">' +
+    (it.narrator ? '<div class="narrator">' + esc(it.narrator) + '</div>' : '') +
+    '<div class="approved-text' + (big ? ' dhikr' : '') + sizeClass(len) + '">' + esc(it.text) + '</div>' +
+    '<div class="approved-src">' + sourceLine(it) + repeat + '</div>' + expl + extra + '</div>';
+}
+
+function cardLabel(it: ContentItem, group: string): string {
+  if (group.startsWith('occ:')) {
+    const o = group.slice(4) as keyof typeof OCCASION_NAMES_AR;
+    return OCCASION_NAMES_AR[o] || KIND_NAMES[it.kind] || 'تذكير';
+  }
+  if (it.category && it.category !== 'reminder') return CATEGORY_NAMES_AR[it.category];
+  return KIND_NAMES[it.kind] || 'تذكير';
 }
 
 interface Card { key: string; html: string }
+
+function pickCtx(inp: ViewInput, st: DisplayState) {
+  const c = inp.config;
+  return { settings: c.settings, prefs: c.contentPrefs, today: st.today, hijri: st.hijri, todayIso: st.today.date, now: inp.now };
+}
+
+function hasContent(inp: ViewInput, st: DisplayState): boolean {
+  return contentGroups(allContent(inp.config), pickCtx(inp, st)).length > 0;
+}
 
 function normalCards(inp: ViewInput, st: DisplayState): Card[] {
   const c = inp.config;
@@ -102,10 +149,7 @@ function normalCards(inp: ViewInput, st: DisplayState): Card[] {
     });
   }
 
-  const items = displayableContent(allContent(c), undefined, { hijriMonth: st.hijri.month }).filter((i) => i.kind !== 'postPrayerAdhkar');
-  for (const it of items) cards.push({ key: 'c:' + it.id + ':' + it.text.length, html: contentCard(it) });
-
-  if (!items.length) {
+  if (!hasContent(inp, st)) {
     cards.push({
       key: 'pending',
       html: chip('آيات وأحاديث وأذكار', PLACEHOLDER_NOTE) +
@@ -207,25 +251,30 @@ function mainFor(inp: ViewInput, st: DisplayState): { key: string; html: string 
     };
   }
   if (st.mode === 'adhkar') {
-    const items = displayableContent(allContent(c), 'postPrayerAdhkar', { hijriMonth: st.hijri.month, prayer: st.prayer });
+    const items = postPrayerAdhkar(allContent(c), st.prayer, { hijriMonth: st.hijri.month, today: st.today.date, categoriesOff: c.contentPrefs.categoriesOff });
     if (!items.length) {
       return { key: 'adhkar:pending', html: chip('أذكار بعد الصلاة', PLACEHOLDER_NOTE) + pendingSlot('أذكار بعد الصلاة', 'تظهر هنا الأذكار واحدًا تلو الآخر مع مصادرها. أضفها من لوحة الجوال: المحتوى.') };
     }
     const page = Math.floor(now / Math.max(8000, rotateMs / 2)) % items.length;
     const it = items[page]!;
-    return {
-      key: 'adhkar:' + it.id + ':' + page,
-      html: chip('أذكار بعد الصلاة', '') + '<div class="center-stack full"><div class="approved-text dhikr">' + esc(it.text) + '</div>' +
-        '<div class="approved-src">' + esc(it.source + (it.grading ? ' · ' + it.grading : '')) + '</div>' + dots(items.length, page) + '</div>',
-    };
+    return { key: 'adhkar:' + it.id + ':' + page, html: contentCard(it, 'أذكار بعد الصلاة', n, dots(items.length, page)) };
   }
 
   // Normal mode
   if (c.urgent && c.urgent.until > now) {
     return { key: 'urgent:' + c.urgent.text, html: chip('تنبيه عاجل', '') + '<div class="center-stack full"><div class="urgent-text">' + esc(c.urgent.text) + '</div></div>' };
   }
+  // Every other turn is a text chosen by the scheduler (time of day/night,
+  // Hijri month, occasion); the turns between show the other cards.
   const cards = normalCards(inp, st);
-  const idx = Math.floor(now / rotateMs) % cards.length;
+  const k = Math.floor(now / rotateMs);
+  const groups = contentGroups(allContent(c), pickCtx(inp, st));
+  if (groups.length && k % 2 === 0) {
+    const pick = pickContent(groups, k / 2)!;
+    return { key: 't:' + pick.item.id + ':' + pick.item.text.length + ':' + k, html: contentCard(pick.item, cardLabel(pick.item, pick.group), n, '', linkedTafsir(allContent(c), pick.item, c.contentPrefs)) };
+  }
+  const ci = groups.length ? Math.floor(k / 2) : k;
+  const idx = ((ci % cards.length) + cards.length) % cards.length;
   const card = cards[idx]!;
   return { key: 'n:' + card.key + ':' + idx + '/' + cards.length + (card.key === 'ramadan' || card.key === 'friday' ? ':' + Math.floor(now / 1000) : ''), html: card.html + dots(cards.length, idx) };
 }

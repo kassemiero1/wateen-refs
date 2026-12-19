@@ -6,3 +6,6 @@ export * from './state.js';
 export * from './content.js';
 export * from './config.js';
 export * from './library.js';
+export * from './scheduler.js';
+export * from './import.js';
+export { LIBRARY_SOURCES, LIBRARY_VERSION } from './library-data.js';

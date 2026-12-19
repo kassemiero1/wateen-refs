@@ -9,10 +9,37 @@ import type { PrayerId } from './settings.js';
 export type ContentStatus = 'active' | 'hidden';
 export type ContentKind = 'ayah' | 'hadith' | 'dhikr' | 'postPrayerAdhkar' | 'reminder';
 
+/** Library sections the manager can turn on or off as a whole. */
+export type ContentCategory = 'quran' | 'tafsir' | 'hadith' | 'nawawi40' | 'tawhid' | 'athar' | 'fatawa' | 'adhkar' | 'month' | 'sunnah' | 'night' | 'prayer' | 'reminder';
+export const CONTENT_CATEGORIES: readonly ContentCategory[] = ['quran', 'tafsir', 'hadith', 'nawawi40', 'tawhid', 'athar', 'fatawa', 'adhkar', 'month', 'sunnah', 'night', 'prayer', 'reminder'];
+export const CATEGORY_NAMES_AR: Record<ContentCategory, string> = {
+  quran: 'القرآن الكريم', tafsir: 'تفسير السعدي', hadith: 'الحديث', nawawi40: 'الأربعون النووية', tawhid: 'التوحيد',
+  athar: 'الآثار', fatawa: 'فتاوى ابن تيمية', adhkar: 'الأذكار', month: 'محتوى الشهر', sunnah: 'السنن المهجورة', night: 'قيام الليل والسحر', prayer: 'فضل الصلاة', reminder: 'تذكير',
+};
+
+/**
+ * When a text fits. Windows are computed from the day's prayer times:
+ * morning Fajr→sunrise+N min, evening Asr→Maghrib, after_maghrib Maghrib→Isha,
+ * night Isha→last third, last_third last third→suhoor, suhoor the hour before Fajr,
+ * itikaf nights of the last ten days of Ramadan, friday Thursday Maghrib→Friday Maghrib.
+ * after_fard / after_fajr / after_dhuhr / after_asr: adhkar (dhikr) show on the post-prayer
+ * adhkar screen; other texts show in the rotation from that prayer's iqama to the next adhan
+ * (after_fajr until sunrise).
+ */
+export type Occasion = 'morning' | 'evening' | 'after_maghrib' | 'night' | 'last_third' | 'suhoor' | 'itikaf' | 'friday' | 'after_fard' | 'after_fajr' | 'after_dhuhr' | 'after_asr';
+export const OCCASIONS: readonly Occasion[] = ['morning', 'evening', 'after_maghrib', 'night', 'last_third', 'suhoor', 'itikaf', 'friday', 'after_fard', 'after_fajr', 'after_dhuhr', 'after_asr'];
+export const OCCASION_NAMES_AR: Record<Occasion, string> = {
+  morning: 'أذكار الصباح', evening: 'أذكار المساء', after_maghrib: 'بعد المغرب', night: 'الليل', last_third: 'الثلث الأخير من الليل', suhoor: 'السحر',
+  itikaf: 'الاعتكاف والعشر الأواخر', friday: 'يوم الجمعة', after_fard: 'بعد الصلوات المفروضة', after_fajr: 'بعد صلاة الفجر', after_dhuhr: 'بعد صلاة الظهر', after_asr: 'بعد صلاة العصر',
+};
+export const POST_PRAYER_OCCASIONS: readonly Occasion[] = ['after_fard', 'after_fajr', 'after_dhuhr', 'after_asr'];
+
 export interface ContentItem {
   id: string;
   kind: ContentKind;
   text: string;
+  /** For a tafsir excerpt: the id of the ayah it explains (shown together). */
+  forId?: string;
   /** Where the text comes from: book, volume/page or hadith number, or surah and ayah. Required. */
   source: string;
   /** Hadith grading or collection note, e.g. «متفق عليه». */
@@ -23,11 +50,31 @@ export interface ContentItem {
   months?: number[];
   /** For post-prayer adhkar: only after these prayers. Empty or missing = after all. */
   prayers?: PrayerId[];
+  category?: ContentCategory;
+  title?: string;
+  narrator?: string;
+  /** Times to repeat, for adhkar. */
+  repeat?: number;
+  /** A benefit or explanation, with its own source. Shown apart from the text. */
+  explanation?: string;
+  explanationSource?: string;
+  /** Editorial note (not a quotation). */
+  note?: string;
+  occasions?: Occasion[];
+  /** 1 = high, 2 = normal (default), 3 = low. */
+  priority?: number;
+  /** Shown more often, whatever the time. */
+  pinned?: boolean;
+  /** Gregorian date range YYYY-MM-DD, inclusive. */
+  startDate?: string;
+  endDate?: string;
 }
 
 export interface ContentContext {
   /** Current Hijri month, for month-specific texts. */
   hijriMonth?: number;
+  /** Today YYYY-MM-DD, for date ranges. */
+  today?: string;
   /** Prayer just finished, for post-prayer adhkar. */
   prayer?: PrayerId | null;
 }
@@ -36,6 +83,8 @@ export function isDisplayable(item: ContentItem, ctx: ContentContext = {}): bool
   if (item.status !== 'active' || !item.text.trim() || !item.source.trim()) return false;
   if (item.months && item.months.length && ctx.hijriMonth !== undefined && !item.months.includes(ctx.hijriMonth)) return false;
   if (item.prayers && item.prayers.length && ctx.prayer && !item.prayers.includes(ctx.prayer)) return false;
+  if (ctx.today && item.startDate && ctx.today < item.startDate) return false;
+  if (ctx.today && item.endDate && ctx.today > item.endDate) return false;
   return true;
 }
 
