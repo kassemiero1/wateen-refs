@@ -78,3 +78,4 @@ nav.tabs button[aria-current=page] { color: var(--honey); font-weight: 700; }
 .sheet { position: fixed; inset: 0; background: rgba(22, 33, 43, .45); display: flex; align-items: flex-end; justify-content: center; z-index: 8; }
 .sheet .panel { background: var(--sand); width: 100%; max-width: 560px; max-height: 92vh; overflow: auto; border-radius: 20px 20px 0 0; padding: 20px 20px calc(24px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 12px; }
 .mono { font-family: ui-monospace, Menlo, monospace; font-size: 12px; direction: ltr; text-align: left; white-space: pre-wrap; color: var(--text2); }
+input.bad, textarea.bad { border: 2px solid var(--bad); background: var(--bad-bg); }

@@ -56,12 +56,41 @@ async function call(path: string, body?: unknown): Promise<any> {
   try { j = await r.json(); } catch (e) { j = { ok: false, error: 'HTTP ' + r.status }; }
   if (r.status === 401 && j && j.error === 'login') { session = null; LS.set('session', null); route(); throw new Error('login'); }
   if (!r.ok || !j.ok) {
-    const msg = (j && j.errors && j.errors.map((e: any) => (e.path ? e.path + ': ' : '') + e.message).join(' · ')) || (j && j.error) || 'HTTP ' + r.status;
+    const msg = (j && j.errors && j.errors.map((e: any) => fieldName(e.path) + e.message).join(' · ')) || serverError(j && j.error) || 'تعذّر الاتصال بالشاشة (' + r.status + ')';
     const e = new Error(msg) as Error & { data?: any };
     e.data = j;
     throw e;
   }
   return j;
+}
+
+/** Arabic label for a settings path, e.g. "prayers.fajr.prayerMinutes" → "الفجر · مدة الصلاة: ". */
+const FIELD_AR: Record<string, string> = {
+  correctionMinutes: 'تصحيح الأذان', adhanScreenMinutes: 'شاشة الأذان', prayerMinutes: 'مدة الصلاة', adhkarMinutes: 'أذكار بعد الصلاة',
+  minutes: 'دقائق الإقامة', time: 'الوقت', khutbahMinutes: 'مدة الخطبة', ishaExtraMinutes: 'زيادة العشاء', hijriOffsetDays: 'تعديل الهجري',
+  sunriseCorrectionMinutes: 'تصحيح الشروق', iqamaCueMinutes: 'تنبيه الإقامة', latitude: 'خط العرض', longitude: 'خط الطول',
+  title: 'العنوان', text: 'النص', source: 'المصدر', grading: 'الدرجة', approvedBy: 'اسم المراجع', startDate: 'تاريخ البداية', endDate: 'تاريخ النهاية',
+  rotateSeconds: 'مدة البطاقة', at: 'التاريخ', until: 'المدة', offsetMs: 'الساعة',
+};
+function fieldName(path: string | undefined): string {
+  if (!path) return '';
+  const parts = path.split('.');
+  const out: string[] = [];
+  for (const p of parts) {
+    if ((PRAYER_IDS as readonly string[]).includes(p)) out.push(PRAYER_NAMES_AR[p as PrayerId]);
+    else if (p === 'jumuah') out.push('الجمعة');
+    else if (p === 'ramadan') out.push('رمضان');
+    else if (FIELD_AR[p]) out.push(FIELD_AR[p]!);
+  }
+  return out.length ? out.join(' · ') + ': ' : '';
+}
+function serverError(code: string | undefined): string {
+  const m: Record<string, string> = {
+    'pin format': 'الرمز من ٤ إلى ٨ أرقام', 'wrong pin': 'الرمز غير صحيح', locked: 'اللوحة مقفلة مؤقتًا، حاول بعد دقائق',
+    'bad json': 'تعذّر قراءة الطلب', 'too large': 'النص طويل جدًا', 'bad link': 'الرابط غير صالح، امسح الرمز من الشاشة',
+    'not found': 'غير موجود', 'pin already set': 'وُضع رمز من جوال آخر', 'no pin yet': 'لم يُضبط رمز بعد',
+  };
+  return code ? m[code] || code : '';
 }
 
 async function op(o: ConfigOp, okText = 'تم الحفظ') {
@@ -129,6 +158,12 @@ const ICON = {
   alert: '<path d="M12 3l9 16H3L12 3z"/><path d="M12 10v4M12 17v.5"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
 };
+function markField(id: string, bad: boolean) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.classList.toggle('bad', bad);
+  if (bad) { el.focus(); el.scrollIntoView({ block: 'center' }); }
+}
 function val(id: string): string { const el = document.getElementById(id) as HTMLInputElement | null; return el ? el.value : ''; }
 function checked(id: string): boolean { const el = document.getElementById(id) as HTMLInputElement | null; return !!(el && el.checked); }
 function intVal(id: string): number { return parseInt(val(id), 10); }
@@ -490,7 +525,9 @@ function renderSheet(): string {
       '<label class="f">المصدر <span class="h">الكتاب ورقم الحديث أو السورة والآية</span><input id="c_src" type="text" maxlength="200" value="' + esc(it.source) + '"></label>' +
       '<label class="f">الدرجة (للأحاديث)<input id="c_grade" type="text" maxlength="80" value="' + esc(it.grading || '') + '"></label>' +
       '<div class="btns"><button class="btn primary" data-a="saveContent" data-id="' + esc(it.id) + '">حفظ كمسودة</button>' + (it.id ? '<button class="btn danger" data-a="delContent" data-id="' + esc(it.id) + '">حذف</button>' : '') + '<button class="btn ghost" data-a="close">إلغاء</button></div>';
-    if (it.id && it.status !== 'approved') {
+    if (it.id && it.status !== 'approved' && !it.source.trim()) {
+      h += '<div class="card warn"><h2>اعتماد بعد مراجعة الشيخ</h2><p>لا يمكن اعتماد نص بلا مصدر. اكتب المصدر في خانة «المصدر» أعلاه (الكتاب ورقم الحديث، أو السورة والآية)، ثم اضغط «حفظ كمسودة»، وبعدها يظهر زر الاعتماد.</p></div>';
+    } else if (it.id && it.status !== 'approved') {
       h += '<div class="card"><h2>اعتماد بعد مراجعة الشيخ</h2><p>اعتمد فقط نصًا راجعه الشيخ مع مصدره. سيظهر على الشاشة باسم المراجع وتاريخ اليوم.</p>' +
         '<label class="f">اسم المراجع<input id="c_by" type="text" maxlength="80" value="' + esc(LS.get('reviewer') || '') + '"></label>' +
         '<label class="chk"><input id="c_conf" type="checkbox">راجع الشيخ النص والمصدر كما هما أعلاه</label>' +
@@ -582,9 +619,15 @@ async function action(a: string, el: HTMLElement) {
       return;
     }
     case 'approveContent': {
+      const saved = c.content.find((x) => x.id === id);
+      if (!saved || !saved.source.trim() || val('c_src').trim() !== saved.source.trim() || val('c_text').trim() !== saved.text.trim()) {
+        markField('c_src', !val('c_src').trim());
+        toast(!val('c_src').trim() ? 'اكتب المصدر في خانة «المصدر» ثم اضغط «حفظ كمسودة»' : 'اضغط «حفظ كمسودة» أولًا ثم اعتمد', true);
+        return;
+      }
       const by = val('c_by').trim();
+      if (!by) { markField('c_by', true); toast('اكتب اسم المراجع', true); return; }
       if (!checked('c_conf')) { toast('أكّد أن الشيخ راجع النص والمصدر', true); return; }
-      if (!by) { toast('اكتب اسم المراجع', true); return; }
       LS.set('reviewer', by);
       await op({ op: 'content.approve', id, approvedBy: by, today: todayIso() }, 'اعتُمد ويظهر على الشاشة');
       return;
@@ -597,7 +640,7 @@ async function action(a: string, el: HTMLElement) {
     case 'saveSettings': {
       const s = readSettings();
       const errs = validateSettings(s);
-      if (errs.length) { const e = document.getElementById('setErr'); if (e) e.textContent = errs.map((x) => x.path + ': ' + x.message).join(' · '); toast('راجع القيم المظللة', true); return; }
+      if (errs.length) { const e = document.getElementById('setErr'); if (e) e.textContent = errs.map((x) => fieldName(x.path) + x.message).join(' · '); toast('راجع القيم: ' + fieldName(errs[0]!.path) + errs[0]!.message, true); return; }
       await op({ op: 'settings', settings: s }, 'حُفظت إعدادات الصلاة');
       return;
     }

@@ -97,38 +97,38 @@ function intIn(v: unknown, lo: number, hi: number): boolean {
 export function validateSettings(s: Settings): ValidationError[] {
   const e: ValidationError[] = [];
   const add = (path: string, message: string) => e.push({ path, message });
-  if (s.version !== 1) add('version', 'Unknown settings version');
+  if (s.version !== 1) add('version', 'إصدار الإعدادات غير معروف');
   const loc = s.location;
-  if (!(typeof loc.latitude === 'number' && Math.abs(loc.latitude) <= 66)) add('location.latitude', 'Latitude must be between -66 and 66');
-  if (!(typeof loc.longitude === 'number' && Math.abs(loc.longitude) <= 180)) add('location.longitude', 'Longitude must be between -180 and 180');
-  if (!intIn(loc.utcOffsetMinutes, -720, 840)) add('location.utcOffsetMinutes', 'Invalid UTC offset');
-  if (s.method !== 'UmmAlQura') add('method', 'Only Umm al-Qura is supported');
-  if (!intIn(s.sunriseCorrectionMinutes, -30, 30)) add('sunriseCorrectionMinutes', 'Correction must be -30 to 30 minutes');
-  if (!intIn(s.hijriOffsetDays, -2, 2)) add('hijriOffsetDays', 'Hijri offset must be -2 to 2 days');
-  if (s.hijriDateChange !== 'midnight' && s.hijriDateChange !== 'maghrib') add('hijriDateChange', 'Must be midnight or maghrib');
-  if (!intIn(s.iqamaCueMinutes, 0, 5)) add('iqamaCueMinutes', 'Must be 0 to 5 minutes');
+  if (!(typeof loc.latitude === 'number' && Math.abs(loc.latitude) <= 66)) add('location.latitude', 'خط العرض بين -٦٦ و٦٦');
+  if (!(typeof loc.longitude === 'number' && Math.abs(loc.longitude) <= 180)) add('location.longitude', 'خط الطول بين -١٨٠ و١٨٠');
+  if (!intIn(loc.utcOffsetMinutes, -720, 840)) add('location.utcOffsetMinutes', 'فرق التوقيت غير صحيح');
+  if (s.method !== 'UmmAlQura') add('method', 'تقويم أم القرى فقط');
+  if (!intIn(s.sunriseCorrectionMinutes, -30, 30)) add('sunriseCorrectionMinutes', 'التصحيح من -٣٠ إلى ٣٠ دقيقة');
+  if (!intIn(s.hijriOffsetDays, -2, 2)) add('hijriOffsetDays', 'تعديل الهجري من -٢ إلى ٢ يوم');
+  if (s.hijriDateChange !== 'midnight' && s.hijriDateChange !== 'maghrib') add('hijriDateChange', 'قيمة غير صحيحة');
+  if (!intIn(s.iqamaCueMinutes, 0, 5)) add('iqamaCueMinutes', 'من ٠ إلى ٥ دقائق');
   for (const id of PRAYER_IDS) {
     const p = s.prayers[id];
     const base = `prayers.${id}`;
-    if (!p) { add(base, 'Missing'); continue; }
+    if (!p) { add(base, 'مفقود'); continue; }
     if (p.iqama.kind === 'offset') {
-      if (!intIn(p.iqama.minutes, 0, 90)) add(`${base}.iqama.minutes`, 'Iqama must be 0 to 90 minutes after adhan');
+      if (!intIn(p.iqama.minutes, 0, 90)) add(`${base}.iqama.minutes`, 'الإقامة من ٠ إلى ٩٠ دقيقة بعد الأذان');
     } else if (p.iqama.kind === 'fixed') {
-      if (parseHhMm(p.iqama.time) === null) add(`${base}.iqama.time`, 'Time must be HH:MM');
-    } else add(`${base}.iqama`, 'Unknown iqama rule');
-    if (!intIn(p.correctionMinutes, -30, 30)) add(`${base}.correctionMinutes`, 'Correction must be -30 to 30 minutes');
-    if (!intIn(p.adhanScreenMinutes, 0, 10)) add(`${base}.adhanScreenMinutes`, 'Must be 0 to 10 minutes');
-    if (!intIn(p.prayerMinutes, 1, 60)) add(`${base}.prayerMinutes`, 'Must be 1 to 60 minutes');
-    if (typeof p.adhkarEnabled !== 'boolean') add(`${base}.adhkarEnabled`, 'Must be true or false');
-    if (!intIn(p.adhkarMinutes, 0, 30)) add(`${base}.adhkarMinutes`, 'Must be 0 to 30 minutes');
+      if (parseHhMm(p.iqama.time) === null) add(`${base}.iqama.time`, 'الوقت غير صحيح');
+    } else add(`${base}.iqama`, 'طريقة الإقامة غير معروفة');
+    if (!intIn(p.correctionMinutes, -30, 30)) add(`${base}.correctionMinutes`, 'التصحيح من -٣٠ إلى ٣٠ دقيقة');
+    if (!intIn(p.adhanScreenMinutes, 0, 10)) add(`${base}.adhanScreenMinutes`, 'من ٠ إلى ١٠ دقائق');
+    if (!intIn(p.prayerMinutes, 1, 60)) add(`${base}.prayerMinutes`, 'من ١ إلى ٦٠ دقيقة');
+    if (typeof p.adhkarEnabled !== 'boolean') add(`${base}.adhkarEnabled`, 'قيمة غير صحيحة');
+    if (!intIn(p.adhkarMinutes, 0, 30)) add(`${base}.adhkarMinutes`, 'من ٠ إلى ٣٠ دقيقة');
   }
   const j = s.jumuah;
-  if (j.start.kind === 'fixed' && parseHhMm(j.start.time) === null) add('jumuah.start.time', 'Time must be HH:MM');
-  if (!intIn(j.khutbahMinutes, 5, 90)) add('jumuah.khutbahMinutes', 'Must be 5 to 90 minutes');
-  if (!intIn(j.prayerMinutes, 1, 60)) add('jumuah.prayerMinutes', 'Must be 1 to 60 minutes');
-  if (!intIn(j.adhkarMinutes, 0, 30)) add('jumuah.adhkarMinutes', 'Must be 0 to 30 minutes');
-  if (!['auto', 'on', 'off'].includes(s.ramadan.mode)) add('ramadan.mode', 'Must be auto, on or off');
-  if (!intIn(s.ramadan.ishaExtraMinutes, 0, 60)) add('ramadan.ishaExtraMinutes', 'Must be 0 to 60 minutes');
+  if (j.start.kind === 'fixed' && parseHhMm(j.start.time) === null) add('jumuah.start.time', 'الوقت غير صحيح');
+  if (!intIn(j.khutbahMinutes, 5, 90)) add('jumuah.khutbahMinutes', 'من ٥ إلى ٩٠ دقيقة');
+  if (!intIn(j.prayerMinutes, 1, 60)) add('jumuah.prayerMinutes', 'من ١ إلى ٦٠ دقيقة');
+  if (!intIn(j.adhkarMinutes, 0, 30)) add('jumuah.adhkarMinutes', 'من ٠ إلى ٣٠ دقيقة');
+  if (!['auto', 'on', 'off'].includes(s.ramadan.mode)) add('ramadan.mode', 'قيمة غير صحيحة');
+  if (!intIn(s.ramadan.ishaExtraMinutes, 0, 60)) add('ramadan.ishaExtraMinutes', 'من ٠ إلى ٦٠ دقيقة');
   return e;
 }
 
@@ -140,10 +140,10 @@ export type Override =
 
 export function validateOverride(o: Override): ValidationError[] {
   const e: ValidationError[] = [];
-  if (parseIsoDate(o.date) === null) e.push({ path: 'date', message: 'Date must be YYYY-MM-DD' });
-  if (!PRAYER_IDS.includes(o.prayer)) e.push({ path: 'prayer', message: 'Unknown prayer' });
-  if (o.kind === 'iqamaTime' && parseHhMm(o.time) === null) e.push({ path: 'time', message: 'Time must be HH:MM' });
-  if ((o.kind === 'startIqamaNow' || o.kind === 'endPrayerNow') && !Number.isFinite(o.at)) e.push({ path: 'at', message: 'Missing time' });
+  if (parseIsoDate(o.date) === null) e.push({ path: 'date', message: 'التاريخ غير صحيح' });
+  if (!PRAYER_IDS.includes(o.prayer)) e.push({ path: 'prayer', message: 'الصلاة غير معروفة' });
+  if (o.kind === 'iqamaTime' && parseHhMm(o.time) === null) e.push({ path: 'time', message: 'الوقت غير صحيح' });
+  if ((o.kind === 'startIqamaNow' || o.kind === 'endPrayerNow') && !Number.isFinite(o.at)) e.push({ path: 'at', message: 'الوقت مفقود' });
   return e;
 }
 

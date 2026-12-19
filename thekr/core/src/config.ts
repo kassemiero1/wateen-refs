@@ -110,42 +110,42 @@ const okDate = (v: unknown) => v === '' || (typeof v === 'string' && parseIsoDat
 
 export function validateAnnouncement(a: Announcement): ValidationError[] {
   const e: ValidationError[] = [];
-  if (!isStr(a.id, 40) || !a.id) e.push({ path: 'id', message: 'Missing id' });
-  if (!isStr(a.title, 80)) e.push({ path: 'title', message: 'Title up to 80 characters' });
-  if (!isStr(a.text, 400)) e.push({ path: 'text', message: 'Text up to 400 characters' });
-  if (!(a.title.trim() || a.text.trim())) e.push({ path: 'text', message: 'Write a title or a text' });
-  if (!okDate(a.startDate)) e.push({ path: 'startDate', message: 'Date must be YYYY-MM-DD' });
-  if (!okDate(a.endDate)) e.push({ path: 'endDate', message: 'Date must be YYYY-MM-DD' });
-  if (a.startDate && a.endDate && a.endDate < a.startDate) e.push({ path: 'endDate', message: 'End is before start' });
-  if (!isBool(a.enabled)) e.push({ path: 'enabled', message: 'Must be true or false' });
+  if (!isStr(a.id, 40) || !a.id) e.push({ path: 'id', message: 'معرّف مفقود' });
+  if (!isStr(a.title, 80)) e.push({ path: 'title', message: 'العنوان حتى ٨٠ حرفًا' });
+  if (!isStr(a.text, 400)) e.push({ path: 'text', message: 'النص حتى ٤٠٠ حرف' });
+  if (!(a.title.trim() || a.text.trim())) e.push({ path: 'text', message: 'اكتب عنوانًا أو نصًا' });
+  if (!okDate(a.startDate)) e.push({ path: 'startDate', message: 'التاريخ غير صحيح' });
+  if (!okDate(a.endDate)) e.push({ path: 'endDate', message: 'التاريخ غير صحيح' });
+  if (a.startDate && a.endDate && a.endDate < a.startDate) e.push({ path: 'endDate', message: 'تاريخ النهاية قبل تاريخ البداية' });
+  if (!isBool(a.enabled)) e.push({ path: 'enabled', message: 'قيمة غير صحيحة' });
   return e;
 }
 
 export function validateContentItem(c: ContentItem): ValidationError[] {
   const e: ValidationError[] = [];
-  if (!isStr(c.id, 40) || !c.id) e.push({ path: 'id', message: 'Missing id' });
-  if (!CONTENT_KINDS.includes(c.kind)) e.push({ path: 'kind', message: 'Unknown kind' });
-  if (!isStr(c.text, 1200) || !c.text.trim()) e.push({ path: 'text', message: 'Text is required (up to 1200 characters)' });
-  if (!isStr(c.source, 200)) e.push({ path: 'source', message: 'Source up to 200 characters' });
-  if (c.grading !== undefined && !isStr(c.grading, 80)) e.push({ path: 'grading', message: 'Grading up to 80 characters' });
+  if (!isStr(c.id, 40) || !c.id) e.push({ path: 'id', message: 'معرّف مفقود' });
+  if (!CONTENT_KINDS.includes(c.kind)) e.push({ path: 'kind', message: 'النوع غير معروف' });
+  if (!isStr(c.text, 1200) || !c.text.trim()) e.push({ path: 'text', message: 'النص مطلوب (حتى ١٢٠٠ حرف)' });
+  if (!isStr(c.source, 200)) e.push({ path: 'source', message: 'المصدر حتى ٢٠٠ حرف' });
+  if (c.grading !== undefined && !isStr(c.grading, 80)) e.push({ path: 'grading', message: 'الدرجة حتى ٨٠ حرفًا' });
   return e;
 }
 
 export function validateDisplay(d: DisplayConfig): ValidationError[] {
   const e: ValidationError[] = [];
-  if (!(d.theme === 'auto' || isTheme(d.theme))) e.push({ path: 'theme', message: 'Unknown theme' });
-  if (!isTheme(d.dayTheme)) e.push({ path: 'dayTheme', message: 'Unknown theme' });
-  if (!isTheme(d.nightTheme)) e.push({ path: 'nightTheme', message: 'Unknown theme' });
-  if (d.numerals !== 'arabic' && d.numerals !== 'latin') e.push({ path: 'numerals', message: 'arabic or latin' });
-  for (const k of ['clock24', 'showSeconds', 'showLastThird'] as const) if (!isBool(d[k])) e.push({ path: k, message: 'Must be true or false' });
-  if (!(Number.isInteger(d.rotateSeconds) && d.rotateSeconds >= 5 && d.rotateSeconds <= 300)) e.push({ path: 'rotateSeconds', message: '5 to 300 seconds' });
-  if (!d.weather || !isBool(d.weather.enabled)) e.push({ path: 'weather.enabled', message: 'Must be true or false' });
+  if (!(d.theme === 'auto' || isTheme(d.theme))) e.push({ path: 'theme', message: 'المظهر غير معروف' });
+  if (!isTheme(d.dayTheme)) e.push({ path: 'dayTheme', message: 'المظهر غير معروف' });
+  if (!isTheme(d.nightTheme)) e.push({ path: 'nightTheme', message: 'المظهر غير معروف' });
+  if (d.numerals !== 'arabic' && d.numerals !== 'latin') e.push({ path: 'numerals', message: 'قيمة غير صحيحة' });
+  for (const k of ['clock24', 'showSeconds', 'showLastThird'] as const) if (!isBool(d[k])) e.push({ path: k, message: 'قيمة غير صحيحة' });
+  if (!(Number.isInteger(d.rotateSeconds) && d.rotateSeconds >= 5 && d.rotateSeconds <= 300)) e.push({ path: 'rotateSeconds', message: 'من ٥ إلى ٣٠٠ ثانية' });
+  if (!d.weather || !isBool(d.weather.enabled)) e.push({ path: 'weather.enabled', message: 'قيمة غير صحيحة' });
   return e;
 }
 
 export function validateMosque(m: MosqueInfo): ValidationError[] {
   if (!m || !isStr(m.name, 120) || !m.name.trim() || !isStr(m.subtitle, 120) || !isStr(m.notice, 300) || !isStr(m.khutbahTitle, 160) || !isStr(m.khatib, 80)) {
-    return [{ path: 'mosque', message: 'Name required (up to 120); notice up to 300; khutbah title up to 160; speaker up to 80' }];
+    return [{ path: 'mosque', message: 'اسم المسجد مطلوب (حتى ١٢٠ حرفًا)، والتنبيه حتى ٣٠٠، وموضوع الخطبة حتى ١٦٠، واسم الخطيب حتى ٨٠' }];
   }
   return [];
 }
@@ -154,20 +154,20 @@ export function validateMosque(m: MosqueInfo): ValidationError[] {
 export function validateConfig(c: ThekrConfig): ValidationError[] {
   const e: ValidationError[] = [];
   const pre = (p: string, list: ValidationError[]) => list.forEach((x) => e.push({ path: `${p}.${x.path}`, message: x.message }));
-  if (!c || c.version !== 1) return [{ path: 'version', message: 'Unknown config version' }];
-  if (!Number.isInteger(c.rev) || c.rev < 0) e.push({ path: 'rev', message: 'Bad revision' });
+  if (!c || c.version !== 1) return [{ path: 'version', message: 'إصدار الإعدادات غير معروف' }];
+  if (!Number.isInteger(c.rev) || c.rev < 0) e.push({ path: 'rev', message: 'رقم النسخة غير صحيح' });
   pre('settings', validateSettings(c.settings));
-  if (validateMosque(c.mosque).length) e.push({ path: 'mosque', message: 'Bad mosque fields' });
+  if (validateMosque(c.mosque).length) e.push({ path: 'mosque', message: 'بيانات المسجد غير صحيحة' });
   pre('display', validateDisplay(c.display));
-  if (!Array.isArray(c.announcements) || c.announcements.length > 50) e.push({ path: 'announcements', message: 'Up to 50 announcements' });
+  if (!Array.isArray(c.announcements) || c.announcements.length > 50) e.push({ path: 'announcements', message: 'الحد ٥٠ إعلانًا' });
   else c.announcements.forEach((a, i) => pre(`announcements.${i}`, validateAnnouncement(a)));
-  if (c.urgent !== null && !(c.urgent && isStr(c.urgent.text, 300) && Number.isFinite(c.urgent.until))) e.push({ path: 'urgent', message: 'Bad urgent message' });
-  if (!Array.isArray(c.content) || c.content.length > 300) e.push({ path: 'content', message: 'Up to 300 items' });
+  if (c.urgent !== null && !(c.urgent && isStr(c.urgent.text, 300) && Number.isFinite(c.urgent.until))) e.push({ path: 'urgent', message: 'التنبيه العاجل غير صحيح' });
+  if (!Array.isArray(c.content) || c.content.length > 300) e.push({ path: 'content', message: 'الحد ٣٠٠ نص' });
   else c.content.forEach((it, i) => pre(`content.${i}`, validateContentItem(it)));
-  if (!Array.isArray(c.overrides) || c.overrides.length > 60) e.push({ path: 'overrides', message: 'Up to 60 overrides' });
+  if (!Array.isArray(c.overrides) || c.overrides.length > 60) e.push({ path: 'overrides', message: 'الحد ٦٠ تعديلًا' });
   else c.overrides.forEach((o, i) => pre(`overrides.${i}`, validateOverride(o)));
   const s = c.system;
-  if (!s || !Array.isArray(s.sessions) || !Number.isFinite(s.clockOffsetMs)) e.push({ path: 'system', message: 'Bad system block' });
+  if (!s || !Array.isArray(s.sessions) || !Number.isFinite(s.clockOffsetMs)) e.push({ path: 'system', message: 'بيانات النظام غير صحيحة' });
   return e;
 }
 
@@ -222,7 +222,7 @@ const fail = (message: string, path = ''): OpResult => ({ ok: false, errors: [{ 
 export function applyOp(c: ThekrConfig, op: ConfigOp, now: number): OpResult {
   const n: ThekrConfig = JSON.parse(JSON.stringify(c));
   let errs: ValidationError[] = [];
-  if (!op || typeof op !== 'object') return fail('Unknown change');
+  if (!op || typeof op !== 'object') return fail('تعديل غير معروف');
   switch (op.op) {
     case 'settings':
       errs = validateSettings(op.settings);
@@ -242,7 +242,7 @@ export function applyOp(c: ThekrConfig, op: ConfigOp, now: number): OpResult {
       errs = validateAnnouncement(op.item);
       const i = n.announcements.findIndex((a) => a.id === op.item.id);
       if (i >= 0) n.announcements[i] = op.item;
-      else if (n.announcements.length >= 50) return fail('Up to 50 announcements');
+      else if (n.announcements.length >= 50) return fail('الحد ٥٠ إعلانًا');
       else n.announcements.push({ ...op.item, createdAt: now });
       break;
     }
@@ -251,8 +251,8 @@ export function applyOp(c: ThekrConfig, op: ConfigOp, now: number): OpResult {
       break;
     case 'urgent':
       if (op.urgent !== null) {
-        if (!isStr(op.urgent.text, 300) || !op.urgent.text.trim()) return fail('Text up to 300 characters', 'urgent.text');
-        if (!(op.urgent.until > now && op.urgent.until <= now + 7 * DAY)) return fail('Must end within 7 days', 'urgent.until');
+        if (!isStr(op.urgent.text, 300) || !op.urgent.text.trim()) return fail('النص حتى ٣٠٠ حرف', 'urgent.text');
+        if (!(op.urgent.until > now && op.urgent.until <= now + 7 * DAY)) return fail('يجب أن ينتهي خلال ٧ أيام', 'urgent.until');
       }
       n.urgent = op.urgent;
       break;
@@ -262,7 +262,7 @@ export function applyOp(c: ThekrConfig, op: ConfigOp, now: number): OpResult {
       errs = validateContentItem(item);
       const i = n.content.findIndex((x) => x.id === item.id);
       if (i >= 0) n.content[i] = item;
-      else if (n.content.length >= 300) return fail('Up to 300 items');
+      else if (n.content.length >= 300) return fail('الحد ٣٠٠ نص');
       else n.content.push(item);
       break;
     }
@@ -271,16 +271,16 @@ export function applyOp(c: ThekrConfig, op: ConfigOp, now: number): OpResult {
       break;
     case 'content.approve': {
       const it = n.content.find((x) => x.id === op.id);
-      if (!it) return fail('Item not found', 'id');
-      if (!it.source.trim()) return fail('Add the source before approving', 'source');
-      if (!isStr(op.approvedBy, 80) || !op.approvedBy.trim()) return fail('Write who reviewed it', 'approvedBy');
-      if (parseIsoDate(op.today) === null) return fail('Bad date', 'today');
+      if (!it) return fail('النص غير موجود', 'id');
+      if (!it.source.trim()) return fail('أضف المصدر ثم احفظ قبل الاعتماد', 'source');
+      if (!isStr(op.approvedBy, 80) || !op.approvedBy.trim()) return fail('اكتب اسم المراجع', 'approvedBy');
+      if (parseIsoDate(op.today) === null) return fail('تاريخ غير صحيح', 'today');
       it.status = 'approved'; it.approvedBy = op.approvedBy.trim(); it.approvedAt = op.today;
       break;
     }
     case 'content.retire': {
       const it = n.content.find((x) => x.id === op.id);
-      if (!it) return fail('Item not found', 'id');
+      if (!it) return fail('النص غير موجود', 'id');
       it.status = 'retired';
       break;
     }
@@ -297,15 +297,15 @@ export function applyOp(c: ThekrConfig, op: ConfigOp, now: number): OpResult {
       n.overrides = n.overrides.filter((x) => !(x.date === op.date && x.prayer === op.prayer));
       break;
     case 'devMode.renewed':
-      if (!(Number.isFinite(op.at) && op.at <= now + DAY && op.at > now - 60 * DAY)) return fail('Date must be within the last 60 days', 'at');
+      if (!(Number.isFinite(op.at) && op.at <= now + DAY && op.at > now - 60 * DAY)) return fail('التاريخ يجب أن يكون خلال آخر ٦٠ يومًا', 'at');
       n.system.devModeRenewedAt = op.at;
       break;
     case 'clock.offset':
-      if (!(Number.isFinite(op.offsetMs) && Math.abs(op.offsetMs) <= 2 * DAY)) return fail('Offset must be under 2 days', 'offsetMs');
+      if (!(Number.isFinite(op.offsetMs) && Math.abs(op.offsetMs) <= 2 * DAY)) return fail('التصحيح يجب أن يكون أقل من يومين', 'offsetMs');
       n.system.clockOffsetMs = Math.abs(op.offsetMs) < 1500 ? 0 : Math.round(op.offsetMs);
       break;
     default:
-      return fail('Unknown change');
+      return fail('تعديل غير معروف');
   }
   if (errs.length) return { ok: false, errors: errs };
   n.overrides = pruneOverrides(n.overrides, isoDate(localEpochDay(now, n.settings.location.utcOffsetMinutes)));
