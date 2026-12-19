@@ -87,3 +87,9 @@ details.libgrp { margin-bottom: 10px; }
 details.libgrp > summary { cursor: pointer; padding: 10px 2px; }
 .row .grow.tap { cursor: pointer; }
 .full-text { font-size: 20px; line-height: 1.9; white-space: pre-wrap; }
+.fontpick .fs { font-size: 20px; line-height: 1.8; }
+.fs-amiri { font-family: 'Amiri', serif; }
+.fs-naskh { font-family: 'Noto Naskh Arabic', serif; }
+.fs-scheherazade { font-family: 'Scheherazade New', serif; font-size: 23px !important; }
+.fs-plex { font-family: 'IBM Plex Sans Arabic', sans-serif; }
+input[type=range] { width: 100%; }

@@ -3,9 +3,9 @@
 // again by the TV before it reaches the screen.
 
 import {
-  allContent, backupConfig, iqamaDelay, buildDaySchedule, CATEGORY_NAMES_AR, OCCASION_NAMES_AR, OCCASIONS, CONTENT_CATEGORIES, TAFSIR_CHOICES, TAFSIR_NAMES_AR, computeState, HIJRI_MONTHS_AR, devModeStatus, isoDate, localEpochDay, PRAYER_IDS, PRAYER_NAMES_AR,
+  allContent, backupConfig, defaultLook, iqamaDelay, TEXT_FONTS, TEXT_FONT_NAMES_AR, buildDaySchedule, CATEGORY_NAMES_AR, OCCASION_NAMES_AR, OCCASIONS, CONTENT_CATEGORIES, TAFSIR_CHOICES, TAFSIR_NAMES_AR, computeState, HIJRI_MONTHS_AR, devModeStatus, isoDate, localEpochDay, PRAYER_IDS, PRAYER_NAMES_AR,
   THEME_IDS, THEME_NAMES_AR, validateSettings,
-  type Announcement, type ConfigOp, type Lesson, type ContentCategory, type ContentItem, type ContentKind, type Occasion, type DisplayConfig, type PrayerId,
+  type Announcement, type ConfigOp, type Lesson, type ContentCategory, type ContentItem, type TextFont, type ContentKind, type Occasion, type DisplayConfig, type PrayerId,
   type Settings, type ThekrConfig,
 } from '../../../core/src/index.js';
 import { countdown, daysText, digits, esc, gregText, hijriText, localParts, timeText } from '../shared/format.js';
@@ -553,8 +553,19 @@ function tabMore() {
     '<label class="chk"><input id="d_sec" type="checkbox"' + (d.showSeconds ? ' checked' : '') + '>إظهار الثواني</label>' +
     '<label class="chk"><input id="d_lt" type="checkbox"' + (d.showLastThird ? ' checked' : '') + '>إظهار ثلث الليل الأخير</label>' +
     '<label class="chk"><input id="d_wx" type="checkbox"' + (d.weather.enabled ? ' checked' : '') + '>الطقس (يحتاج إنترنت، يختفي دونه)</label>' +
-    '<label class="f">مدة كل بطاقة (ثوانٍ)<input id="d_rot" type="number" min="5" max="300" value="' + d.rotateSeconds + '"></label>' +
     '<button class="btn primary" data-a="saveDisplay">حفظ</button></div></section>';
+  const lk = d.look;
+  const slider = (id: string, label: string, v: number) => '<label class="f">' + label + ' <span class="h" id="' + id + '_v">' + digits(v, n) + '٪</span><input id="' + id + '" type="range" min="70" max="150" step="5" value="' + v + '" data-pct="' + id + '_v"></label>';
+  h += '<section class="s"><h3>شكل العرض</h3><div class="card">' +
+    '<label class="f">مدة كل نص (ثوانٍ)<input id="d_rot" type="number" min="5" max="300" value="' + d.rotateSeconds + '"></label>' +
+    '<label class="chk"><input id="lk_auto" type="checkbox"' + (lk.autoDuration ? ' checked' : '') + '>حسب طول النص (النص الطويل يبقى أطول)</label>' +
+    '<div class="two"><label class="f">مدة الإعلان (ثوانٍ)<input id="lk_ann" type="number" min="5" max="300" value="' + lk.announcementSeconds + '"></label>' +
+    '<label class="f">مدة كل ذكر بعد الصلاة (ثوانٍ)<input id="lk_adh" type="number" min="5" max="120" value="' + lk.adhkarSeconds + '"></label></div>' +
+    '<p class="help">خط النصوص الشرعية</p>' + TEXT_FONTS.map((f) => '<label class="chk fontpick"><input type="radio" name="lk_font" value="' + f + '"' + (lk.textFont === f ? ' checked' : '') + '><span class="fs fs-' + f + '">' + TEXT_FONT_NAMES_AR[f] + ': قُلْ هُوَ اللَّهُ أَحَدٌ</span></label>').join('') +
+    slider('lk_ts', 'حجم النص الشرعي', lk.textScale) + slider('lk_es', 'حجم التفسير والشرح', lk.explanationScale) +
+    slider('lk_cs', 'حجم الساعة', lk.clockScale) + slider('lk_tls', 'حجم شريط أوقات الصلاة', lk.tilesScale) + slider('lk_ns', 'حجم اسم المسجد', lk.nameScale) +
+    '<p class="help">يتغيّر العرض على الشاشة فور الحفظ. النص الطويل يصغر تلقائيًا حتى لا يُقص.</p>' +
+    '<div class="btns"><button class="btn primary" data-a="saveLook">حفظ شكل العرض</button><button class="btn ghost" data-a="resetLook">رجوع للإعدادات الافتراضية</button></div></div></section>';
   const sd = d.sound;
   const chk = (id: string, on: boolean, label: string) => '<label class="chk"><input id="' + id + '" type="checkbox"' + (on ? ' checked' : '') + '>' + label + '</label>';
   h += '<section class="s"><h3>الأصوات</h3><div class="card"><p>نغمتان هادئتان من سماعات التلفاز، لكل منهما تشغيل ومستوى مستقل. لا يوجد صوت أذان.</p>' +
@@ -852,7 +863,7 @@ async function action(a: string, el: HTMLElement) {
       await op({ op: 'mosque', mosque: { name: val('m_name'), subtitle: val('m_sub'), notice: val('m_notice'), khutbahTitle: val('m_kt'), khatib: val('m_kb') } });
       return;
     case 'saveDisplay': {
-      const d: DisplayConfig = { theme: val('d_theme') as DisplayConfig['theme'], dayTheme: val('d_day') as DisplayConfig['dayTheme'], nightTheme: val('d_night') as DisplayConfig['nightTheme'], numerals: val('d_num') as DisplayConfig['numerals'], clock24: checked('d_24'), showSeconds: checked('d_sec'), showLastThird: checked('d_lt'), rotateSeconds: intVal('d_rot'), weather: { enabled: checked('d_wx') }, sound: c.display.sound };
+      const d: DisplayConfig = { theme: val('d_theme') as DisplayConfig['theme'], dayTheme: val('d_day') as DisplayConfig['dayTheme'], nightTheme: val('d_night') as DisplayConfig['nightTheme'], numerals: val('d_num') as DisplayConfig['numerals'], clock24: checked('d_24'), showSeconds: checked('d_sec'), showLastThird: checked('d_lt'), rotateSeconds: intVal('d_rot'), weather: { enabled: checked('d_wx') }, sound: c.display.sound, look: c.display.look };
       await op({ op: 'display', display: d });
       return;
     }
@@ -862,6 +873,13 @@ async function action(a: string, el: HTMLElement) {
         toast(j.delivered ? (el.getAttribute('data-k') === 'stop' ? 'انتهت التجربة' : 'تظهر الآن على الشاشة') : 'الشاشة غير متصلة الآن', !j.delivered);
       } catch (e) { toast((e as Error).message, true); }
       return;
+    case 'saveLook':
+    case 'resetLook': {
+      const pick = document.querySelector('input[name=lk_font]:checked') as HTMLInputElement | null;
+      const look = a === 'resetLook' ? defaultLook() : { textFont: (pick ? pick.value : 'amiri') as TextFont, textScale: intVal('lk_ts'), explanationScale: intVal('lk_es'), clockScale: intVal('lk_cs'), tilesScale: intVal('lk_tls'), nameScale: intVal('lk_ns'), autoDuration: checked('lk_auto'), announcementSeconds: intVal('lk_ann'), adhkarSeconds: intVal('lk_adh') };
+      await op({ op: 'display', display: { ...c!.display, rotateSeconds: a === 'resetLook' ? 20 : intVal('d_rot'), look } }, a === 'resetLook' ? 'عاد شكل العرض للافتراضي' : 'حُفظ شكل العرض');
+      return;
+    }
     case 'saveSound':
       await op({ op: 'display', display: { ...c.display, sound: { alertOn: checked('s_aon'), alertVolume: intVal('s_avol'), iqamaOn: checked('s_ion'), iqamaVolume: intVal('s_ivol'),
         triggers: { adhan: checked('s_tadhan'), urgent: checked('s_turgent'), announcement: checked('s_tann'), iqamaSoon: checked('s_tsoon') } } } }, 'حُفظت الأصوات');
@@ -962,6 +980,8 @@ document.addEventListener('change', (e) => {
 // Search filters rows in place (no re-render, so the keyboard stays open).
 document.addEventListener('input', (e) => {
   const t = e.target as HTMLInputElement;
+  const pct = t.getAttribute && t.getAttribute('data-pct');
+  if (pct) { const o = document.getElementById(pct); if (o) o.textContent = digits(t.value, N()) + '٪'; return; }
   if (t.id !== 'c_q') return;
   const q = t.value.trim().toLowerCase();
   document.querySelectorAll('.crow').forEach((r) => { (r as HTMLElement).style.display = !q || (r.getAttribute('data-q') || '').indexOf(q) >= 0 ? '' : 'none'; });

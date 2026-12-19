@@ -33,6 +33,8 @@ const shots = [
   ['tarawih', R(2027, 2, 15, 13, 0), { tarawih: true, pick: 'صلاة التراويح' }],
   ['lesson', R(2026, 12, 21, 13, 0), { lesson: true, pick: 'درس اليوم' }],
   ['suhoor', R(2027, 2, 7, 21, 40), { tarawih: true, pick: 'الإمساك' }],
+  ['look-naskh', R(2026, 12, 16, 20, 10), { look: { textFont: 'naskh', textScale: 120, explanationScale: 90, clockScale: 80, tilesScale: 90, nameScale: 120, autoDuration: true, announcementSeconds: 20, adhkarSeconds: 15 } }],
+  ['look-scheherazade', R(2026, 12, 16, 12, 30), { look: { textFont: 'scheherazade', textScale: 100, explanationScale: 100, clockScale: 100, tilesScale: 100, nameScale: 100, autoDuration: true, announcementSeconds: 20, adhkarSeconds: 15 } }],
   ['adhkar-lesson', R(2026, 12, 21, 17, 32), { lesson: true }],
 ];
 const only = process.argv[2];
@@ -54,6 +56,7 @@ for (const [name, at, o] of shots) {
       c.announcements = [{ id: 'a1', title: 'درس أسبوعي', text: '[مثال إعلان: درس بعد صلاة المغرب يوم الاثنين]', startDate: '', endDate: '', enabled: true, createdAt: 1 }];
       c.content = [{ id: 'x', kind: 'reminder', text: '[نص تجريبي للاختبار فقط، ليس نصًا شرعيًا]', source: '[المصدر]', status: 'approved', approvedBy: 'اختبار', approvedAt: '2026-12-16' }];
     }
+    if (o.look) c.display.look = o.look;
     if (o.tarawih) c.tarawih = { enabled: true, imam: 'الشيخ [اسم الإمام]', nights: Array.from({ length: 30 }, (_, i) => ({ reading: 'الجزء ' + (i + 1), imam: '' })) };
     if (o.lesson) c.lessons = [{ id: 'l1', title: '[عنوان الدرس]', teacher: '[اسم الشيخ]', prayer: 'maghrib', weekdays: [1], dates: [], startDate: '', endDate: '', enabled: true }];
     localStorage.setItem('thekr.config', JSON.stringify(c));

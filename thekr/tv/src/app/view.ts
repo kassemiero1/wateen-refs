@@ -252,6 +252,38 @@ function adhanNote(inp: ViewInput, st: DisplayState): string {
   return '<div class="adhan-note"><div class="adhan-note-t">' + esc(nd(it.text, n)) + '</div><div class="approved-src">' + esc(nd(it.source, n)) + (it.grading ? ' · ' + esc(nd(it.grading, n)) : '') + '</div></div>';
 }
 
+/** How long a text stays: around the base time, longer for long texts when auto is on. */
+function textMs(c: ThekrConfig, it: ContentItem): number {
+  const base = c.display.rotateSeconds * 1000;
+  if (!c.display.look.autoDuration) return base;
+  const len = it.text.length + (it.explanation ? it.explanation.length : 0);
+  return Math.round(Math.max(base * 0.6, Math.min(base * 3, base * len / 180)));
+}
+
+interface RotPos { kind: 'content' | 'card'; k: number; j: number; ci: number }
+let rotCache: { key: string; t: number; k: number; j: number; ci: number } | null = null;
+
+/** Walks the day's turns from local midnight (cached, so each frame only steps forward). */
+function rotationAt(inp: ViewInput, st: DisplayState, groups: ReturnType<typeof contentGroups>, cards: Card[]): RotPos {
+  const c = inp.config;
+  const now = inp.now;
+  const dayStart = st.today.epochDay * DAY - c.settings.location.utcOffsetMinutes * 60000;
+  const key = [c.rev, dayStart, c.display.rotateSeconds, JSON.stringify(c.display.look), groups.map((g) => g.key + g.items.length).join(','), cards.map((x) => x.key.split(':').slice(0, 2).join('')).join(',')].join('|');
+  if (!rotCache || rotCache.key !== key || now < rotCache.t) rotCache = { key, t: dayStart, k: 0, j: 0, ci: 0 };
+  const base = c.display.rotateSeconds * 1000;
+  const r = rotCache;
+  for (let guard = 0; guard < 200000; guard++) {
+    const content = groups.length > 0 && (r.k % 2 === 0 || !cards.length);
+    let dur = base;
+    if (content) { const p = pickContent(groups, r.j); if (p) dur = textMs(c, p.item); }
+    else if (cards.length) { const cd = cards[r.ci % cards.length]!; if (cd.key.startsWith('ann:')) dur = c.display.look.announcementSeconds * 1000; }
+    if (now < r.t + dur) return { kind: content ? 'content' : 'card', k: r.k, j: r.j, ci: r.ci };
+    r.t += dur; r.k++;
+    if (content) r.j++; else r.ci++;
+  }
+  return { kind: 'card', k: r.k, j: r.j, ci: r.ci };
+}
+
 function mainFor(inp: ViewInput, st: DisplayState): { key: string; html: string } {
   const c = inp.config;
   const n = c.display.numerals;
@@ -288,7 +320,7 @@ function mainFor(inp: ViewInput, st: DisplayState): { key: string; html: string 
     if (!items.length) {
       return { key: 'adhkar:pending', html: chip('أذكار بعد الصلاة', PLACEHOLDER_NOTE) + pendingSlot('أذكار بعد الصلاة', 'تظهر هنا الأذكار واحدًا تلو الآخر مع مصادرها. أضفها من لوحة الجوال: المكتبة.') };
     }
-    const page = Math.floor(now / Math.max(8000, rotateMs / 2)) % items.length;
+    const page = Math.floor(now / (c.display.look.adhkarSeconds * 1000)) % items.length;
     const it = items[page]!;
     const les = st.prayer ? lessonsOn(c.lessons, st.today.epochDay).filter((l) => l.prayer === st.prayer) : [];
     const lesNote = les.length ? '<div class="lesson-note">بعد الأذكار: ' + esc(les.map((l) => l.title + (l.teacher ? ' (' + l.teacher + ')' : '')).join('، ')) + '</div>' : '';
@@ -300,18 +332,18 @@ function mainFor(inp: ViewInput, st: DisplayState): { key: string; html: string 
     return { key: 'urgent:' + c.urgent.text, html: chip('تنبيه عاجل', '') + '<div class="center-stack full"><div class="urgent-text">' + esc(c.urgent.text) + '</div></div>' };
   }
   // Every other turn is a text chosen by the scheduler (time of day/night,
-  // Hijri month, occasion); the turns between show the other cards.
+  // Hijri month, occasion); the turns between show the other cards. Each turn
+  // lasts its own time (long texts longer, announcements their own length).
   const cards = normalCards(inp, st);
-  const k = Math.floor(now / rotateMs);
   const groups = contentGroups(allContent(c), pickCtx(inp, st));
-  if (groups.length && (k % 2 === 0 || !cards.length)) {
-    const pick = pickContent(groups, cards.length ? k / 2 : k)!;
-    return { key: 't:' + pick.item.id + ':' + pick.item.text.length + ':' + k, html: contentCard(pick.item, cardLabel(pick.item, pick.group), n, '', linkedTafsir(allContent(c), pick.item, c.contentPrefs), { hadithExpl: c.contentPrefs.hadithExplanations }) };
+  const pos = rotationAt(inp, st, groups, cards);
+  if (pos.kind === 'content') {
+    const pick = pickContent(groups, pos.j)!;
+    return { key: 't:' + pick.item.id + ':' + pick.item.text.length + ':' + pos.k, html: contentCard(pick.item, cardLabel(pick.item, pick.group), n, '', linkedTafsir(allContent(c), pick.item, c.contentPrefs), { hadithExpl: c.contentPrefs.hadithExplanations }) };
   }
-  const ci = groups.length ? Math.floor(k / 2) : k;
-  const idx = ((ci % cards.length) + cards.length) % cards.length;
+  const idx = ((pos.ci % cards.length) + cards.length) % cards.length;
   const card = cards[idx]!;
-  return { key: 'n:' + card.key + ':' + idx + '/' + cards.length + (card.key === 'ramadan' || card.key === 'friday' || card.key === 'suhoor' ? ':' + Math.floor(now / 1000) : ''), html: card.html + dots(cards.length, idx) };
+  return { key: 'n:' + card.key + ':' + pos.k + (card.key === 'ramadan' || card.key === 'friday' || card.key === 'suhoor' ? ':' + Math.floor(now / 1000) : ''), html: card.html + dots(cards.length, idx) };
 }
 
 function tilesFor(inp: ViewInput, st: DisplayState): { key: string; html: string } {

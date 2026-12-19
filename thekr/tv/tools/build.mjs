@@ -42,6 +42,8 @@ copy(fs.existsSync(qr) ? qr : path.join(root, 'node_modules/qrcode-generator/qrc
 const fonts = [
   ['IBM Plex Sans Arabic', '@fontsource/ibm-plex-sans-arabic', 'ibm-plex-sans-arabic', [300, 400, 500, 600], ['arabic', 'latin']],
   ['Amiri', '@fontsource/amiri', 'amiri', [400, 700], ['arabic', 'latin']],
+  ['Noto Naskh Arabic', '@fontsource/noto-naskh-arabic', 'noto-naskh-arabic', [400, 700], ['arabic']],
+  ['Scheherazade New', '@fontsource/scheherazade-new', 'scheherazade-new', [400, 700], ['arabic', 'latin']],
 ];
 let css = '';
 for (const [family, pkgName, stem, weights, subsets] of fonts) {

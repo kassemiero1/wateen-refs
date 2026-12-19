@@ -81,6 +81,42 @@ export interface DisplayConfig {
   weather: { enabled: boolean };
   /** Soft tones from the TV speakers. No adhan audio. */
   sound: SoundConfig;
+  /** Fonts, sizes and durations chosen by the manager. */
+  look: LookConfig;
+}
+
+export type TextFont = 'amiri' | 'naskh' | 'scheherazade' | 'plex';
+export const TEXT_FONTS: readonly TextFont[] = ['amiri', 'naskh', 'scheherazade', 'plex'];
+export const TEXT_FONT_NAMES_AR: Record<TextFont, string> = { amiri: 'أميري', naskh: 'نسخ', scheherazade: 'شهرزاد', plex: 'خط حديث بسيط' };
+
+export interface LookConfig {
+  textFont: TextFont;
+  /** Size multipliers in percent (70–150). */
+  textScale: number;
+  explanationScale: number;
+  clockScale: number;
+  tilesScale: number;
+  nameScale: number;
+  /** Long texts stay longer, short ones less (around rotateSeconds). */
+  autoDuration: boolean;
+  announcementSeconds: number;
+  adhkarSeconds: number;
+}
+
+export function defaultLook(): LookConfig {
+  return { textFont: 'amiri', textScale: 100, explanationScale: 100, clockScale: 100, tilesScale: 100, nameScale: 100, autoDuration: true, announcementSeconds: 20, adhkarSeconds: 15 };
+}
+
+export function validateLook(l: LookConfig): ValidationError[] {
+  const e: ValidationError[] = [];
+  if (!l || !TEXT_FONTS.includes(l.textFont)) return [{ path: 'textFont', message: 'الخط غير معروف' }];
+  for (const k of ['textScale', 'explanationScale', 'clockScale', 'tilesScale', 'nameScale'] as const) {
+    if (!(Number.isInteger(l[k]) && l[k] >= 70 && l[k] <= 150)) e.push({ path: k, message: 'من ٧٠٪ إلى ١٥٠٪' });
+  }
+  if (!isBool(l.autoDuration)) e.push({ path: 'autoDuration', message: 'قيمة غير صحيحة' });
+  if (!(Number.isInteger(l.announcementSeconds) && l.announcementSeconds >= 5 && l.announcementSeconds <= 300)) e.push({ path: 'announcementSeconds', message: 'من ٥ إلى ٣٠٠ ثانية' });
+  if (!(Number.isInteger(l.adhkarSeconds) && l.adhkarSeconds >= 5 && l.adhkarSeconds <= 120)) e.push({ path: 'adhkarSeconds', message: 'من ٥ إلى ١٢٠ ثانية' });
+  return e;
 }
 
 export interface SoundConfig {
@@ -142,7 +178,7 @@ export function defaultConfig(): ThekrConfig {
     display: {
       theme: 'auto', dayTheme: 'jidar', nightTheme: 'sajjad',
       numerals: 'arabic', clock24: false, showSeconds: true, showLastThird: true,
-      rotateSeconds: 20, weather: { enabled: true },
+      rotateSeconds: 20, weather: { enabled: true }, look: defaultLook(),
       sound: { alertOn: true, alertVolume: 50, iqamaOn: true, iqamaVolume: 60, triggers: { adhan: true, urgent: true, announcement: false, iqamaSoon: false } },
     },
     announcements: [],
@@ -245,6 +281,7 @@ export function validateDisplay(d: DisplayConfig): ValidationError[] {
   if (d.numerals !== 'arabic' && d.numerals !== 'latin') e.push({ path: 'numerals', message: 'قيمة غير صحيحة' });
   for (const k of ['clock24', 'showSeconds', 'showLastThird'] as const) if (!isBool(d[k])) e.push({ path: k, message: 'قيمة غير صحيحة' });
   if (!(Number.isInteger(d.rotateSeconds) && d.rotateSeconds >= 5 && d.rotateSeconds <= 300)) e.push({ path: 'rotateSeconds', message: 'من ٥ إلى ٣٠٠ ثانية' });
+  validateLook(d.look).forEach((x) => e.push({ path: 'look.' + x.path, message: x.message }));
   if (!d.weather || !isBool(d.weather.enabled)) e.push({ path: 'weather.enabled', message: 'قيمة غير صحيحة' });
   const sd = d.sound;
   const vol = (v: unknown) => typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= 100;
@@ -307,6 +344,7 @@ export function upgradeChecked(raw: unknown): { config: ThekrConfig; errors: Val
     display: {
       ...d.display, ...(r.display || {}),
       weather: { ...d.display.weather, ...((r.display && r.display.weather) || {}) },
+      look: { ...d.display.look, ...((r.display && (r.display as any).look) || {}) },
       sound: {
         ...d.display.sound, ...((r.display && r.display.sound) || {}),
         triggers: { ...d.display.sound.triggers, ...((r.display && r.display.sound && r.display.sound.triggers) || {}) },

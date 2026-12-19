@@ -169,3 +169,13 @@ test('iqama delay and the change banner', async () => {
   assert.ok(ev.iqamaChanges(c, ymdToEpochDay(2026, 12, 20), at).some((x) => x.prayer === 'asr' && x.day === 'today'));
   assert.equal(ev.iqamaChanges(c, ymdToEpochDay(2026, 12, 23), at + 3 * 86400000).length, 0);
 });
+
+test('display look: defaults for old configs, limits checked', async () => {
+  const m = await import('../src/config.js');
+  const old = m.defaultConfig() as any; delete old.display.look;
+  const up = m.upgradeConfig(JSON.parse(JSON.stringify(old)));
+  assert.equal(up.display.look.textFont, 'amiri');
+  const c = m.defaultConfig();
+  assert.equal(m.applyOp(c, { op: 'display', display: { ...c.display, look: { ...c.display.look, textScale: 200 } } }, 1).ok, false);
+  assert.equal(m.applyOp(c, { op: 'display', display: { ...c.display, look: { ...c.display.look, textFont: 'naskh', clockScale: 80 } } }, 1).ok, true);
+});

@@ -244,6 +244,23 @@ function setHtml(id: string, key: string, html: string, fade = false) {
   } else { el.innerHTML = html; fitText(el); }
 }
 
+const FONT_STACK: Record<string, string> = { amiri: "'Amiri', serif", naskh: "'Noto Naskh Arabic', 'Amiri', serif", scheherazade: "'Scheherazade New', 'Amiri', serif", plex: "'IBM Plex Sans Arabic', sans-serif" };
+let lastLook = '';
+/** Font and size choices from the phone, as CSS variables. */
+function applyLook(l: ThekrConfig['display']['look']) {
+  const key = JSON.stringify(l);
+  if (key === lastLook) return;
+  lastLook = key;
+  const st = document.body.style;
+  st.setProperty('--text-font', FONT_STACK[l.textFont] || FONT_STACK.amiri!);
+  st.setProperty('--ts', String(l.textScale / 100));
+  st.setProperty('--es', String(l.explanationScale / 100));
+  st.setProperty('--cs', String(l.clockScale / 100));
+  st.setProperty('--tls', String(l.tilesScale / 100));
+  st.setProperty('--ns', String(l.nameScale / 100));
+  lastFrameKeys = {};
+}
+
 /** Shrinks long religious texts step by step until the centre panel no longer overflows. */
 function fitText(box: HTMLElement) {
   const texts = Array.prototype.slice.call(box.querySelectorAll('.approved-text, .fawaid-t, .adhan-note-t')) as HTMLElement[];
@@ -276,6 +293,7 @@ function render() {
   lastFrame = f;
   const themeClass = 'theme-' + f.theme;
   if (document.body.className !== themeClass) document.body.className = themeClass;
+  applyLook(vc.display.look);
   setText('mosqueName', config.mosque.name);
   setText('mosqueSub', config.mosque.subtitle);
   setText('clockHm', f.clock.hm);
