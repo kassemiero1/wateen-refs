@@ -42,7 +42,7 @@ export const TAFSIR_NAMES_AR: Record<TafsirChoice, string> = {
 };
 
 export function defaultSchedulePrefs(): SchedulePrefs {
-  return { auto: true, categoriesOff: [], morningMinutesAfterSunrise: 120, suhoorMinutes: 60, rotation: 'continuous', perPeriod: 6, tafsir: 'auto', hadithExplanations: true };
+  return { auto: true, categoriesOff: [], morningMinutesAfterSunrise: 120, suhoorMinutes: 60, rotation: 'continuous', perPeriod: 6, tafsir: 'mukhtasar', hadithExplanations: true };
 }
 
 export interface Windows { [k: string]: boolean }

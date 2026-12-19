@@ -145,7 +145,7 @@ test('tafsir choice: auto picks the shortest, a named book shows only that book'
   const { linkedTafsir } = await import('../src/scheduler.js');
   const ayah = it('q1', { kind: 'ayah' });
   const all = [ayah, it('t1', { forId: 'q1', book: 'sadi', text: 'طويل طويل طويل' }), it('t2', { forId: 'q1', book: 'muyassar', text: 'قصير' })];
-  assert.deepEqual(linkedTafsir(all, ayah, P).map((x) => x.id), ['t2']);
+  assert.deepEqual(linkedTafsir(all, ayah, { ...P, tafsir: 'auto' }).map((x) => x.id), ['t2']);
   assert.deepEqual(linkedTafsir(all, ayah, { ...P, tafsir: 'sadi' }).map((x) => x.id), ['t1']);
   assert.deepEqual(linkedTafsir(all, ayah, { ...P, tafsir: 'mukhtasar' }), []);
   assert.deepEqual(linkedTafsir(all, ayah, { ...P, tafsir: 'none' }), []);

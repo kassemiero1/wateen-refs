@@ -56,6 +56,8 @@ function pendingSlot(title: string, detail: string) {
   return '<div class="pending"><div class="pending-title">' + esc(title) + '</div><div class="pending-text">' + esc(detail) + '</div></div>';
 }
 
+const EXPLANATION_MAX_ON_TV = 600;
+
 const KIND_NAMES: Record<string, string> = { ayah: 'آية', hadith: 'حديث', dhikr: 'ذكر', postPrayerAdhkar: 'أذكار بعد الصلاة', reminder: 'تذكير' };
 
 /** Font size class from text length, so long texts still fit the panel. */
@@ -74,14 +76,16 @@ function sourceLine(it: ContentItem): string {
 
 /** One text with its title, narrator, source, grade, repeat count and optional explanation. */
 function contentCard(it: ContentItem, label: string, n: ThekrConfig['display']['numerals'], extra = '', tafsir: ContentItem[] = [], hide: { hadithExpl: boolean } = { hadithExpl: true }) {
-  if (it.kind === 'hadith' && !hide.hadithExpl) it = { ...it, explanation: undefined, explanationSource: undefined };
+  // Explanations are shown whole or not at all (the source's terms forbid trimming);
+  // very long ones stay on the phone, where they can be read in full.
+  if (it.kind === 'hadith' && (!hide.hadithExpl || (it.explanation || '').length > EXPLANATION_MAX_ON_TV)) it = { ...it, explanation: undefined, explanationSource: undefined };
   if (!(it.explanation && it.explanationSource) && tafsir.length) {
     const t = tafsir[0]!;
     it = { ...it, explanation: t.text, explanationSource: t.source };
   }
   const repeat = it.repeat && it.repeat > 1 ? '<span class="repeat">' + esc('يُقال ' + digits(it.repeat, n) + ' مرات') + '</span>' : '';
   const expl = it.explanation && it.explanationSource
-    ? '<div class="fawaid"><div class="fawaid-h">الفائدة</div><div class="fawaid-t">' + esc(it.explanation) + '</div><div class="fawaid-s">' + esc(it.explanationSource) + '</div></div>'
+    ? '<div class="fawaid"><div class="fawaid-h">' + (it.kind === 'hadith' ? 'شرح الحديث' : it.kind === 'ayah' ? 'التفسير' : 'الفائدة') + '</div><div class="fawaid-t">' + esc(it.explanation) + '</div><div class="fawaid-s">' + esc(nd(it.explanationSource, n)) + '</div></div>'
     : '';
   const big = it.kind === 'dhikr' || it.kind === 'postPrayerAdhkar';
   it = { ...it, text: nd(it.text, n), source: nd(it.source, n), explanationSource: it.explanationSource && nd(it.explanationSource, n), grading: it.grading && nd(it.grading, n) };
