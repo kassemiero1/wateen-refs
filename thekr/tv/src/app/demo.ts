@@ -2,14 +2,14 @@
 // to a moment just before that state, for a short time. Nothing is saved:
 // settings, the real clock and the reliability log are untouched.
 
-import { buildDaySchedule, computeState, localEpochDay, localMidnight, weekday, DAY, type ThekrConfig } from '../../../core/src/index.js';
+import { buildDaySchedule, computeState, delayTarget, iqamaDelay, localEpochDay, localMidnight, weekday, DAY, type ThekrConfig } from '../../../core/src/index.js';
 
-export type DemoScenario = 'adhan' | 'iqamaCountdown' | 'iqama' | 'prayer' | 'adhkar' | 'friday' | 'ramadan' | 'night' | 'urgent' | 'devMode' | 'tour';
+export type DemoScenario = 'adhan' | 'iqamaCountdown' | 'iqama' | 'prayer' | 'adhkar' | 'friday' | 'ramadan' | 'night' | 'urgent' | 'devMode' | 'iqamaChange' | 'quickMsgPrayer' | 'suhoor' | 'tour';
 export const DEMO_NAMES: Record<DemoScenario, string> = {
   adhan: 'الأذان', iqamaCountdown: 'العد للإقامة', iqama: 'الإقامة', prayer: 'الصلاة قائمة', adhkar: 'أذكار بعد الصلاة',
-  friday: 'خطبة الجمعة', ramadan: 'رمضان', night: 'المظهر الليلي', urgent: 'تنبيه عاجل', devMode: 'تنبيه وضع المطوّر', tour: 'جولة على كل الحالات',
+  friday: 'خطبة الجمعة', ramadan: 'رمضان', night: 'المظهر الليلي', urgent: 'تنبيه عاجل', devMode: 'تنبيه وضع المطوّر', iqamaChange: 'لافتة تغيّر الإقامة', quickMsgPrayer: 'رسالة سريعة أثناء الصلاة', suhoor: 'ليل رمضان (السحور)', tour: 'جولة على كل الحالات',
 };
-export const TOUR: DemoScenario[] = ['adhan', 'iqamaCountdown', 'iqama', 'prayer', 'adhkar', 'friday', 'ramadan', 'night', 'urgent', 'devMode'];
+export const TOUR: DemoScenario[] = ['adhan', 'iqamaCountdown', 'iqama', 'prayer', 'adhkar', 'friday', 'ramadan', 'night', 'suhoor', 'urgent', 'quickMsgPrayer', 'iqamaChange', 'devMode'];
 
 export interface DemoOptions { ramadan?: boolean; friday?: boolean }
 
@@ -21,6 +21,7 @@ export interface DemoState {
   endsAt: number;
   fakeUrgent: boolean;
   fakeDevMode: boolean;
+  fakeDelay?: boolean;
 }
 
 /**
@@ -72,6 +73,14 @@ export function demoTarget(c: ThekrConfig, scenario: DemoScenario, realNow: numb
       }
       return now;
     }
+    case 'quickMsgPrayer': return next.iqama + s.iqamaCueMinutes * 60000 + 3000;
+    case 'suhoor': {
+      let d = localEpochDay(now, off);
+      for (let i = 0; i < 400; i++, d++) {
+        if (buildDaySchedule(s, d + 1).ramadan) return buildDaySchedule(s, d).prayers.isha.iqama + 2 * 3600000;
+      }
+      return now;
+    }
     case 'night': {
       const day = buildDaySchedule(s, localEpochDay(now, off));
       return day.prayers.isha.iqama + 3600000;
@@ -91,16 +100,22 @@ export function startDemo(c: ThekrConfig, scenario: DemoScenario, now: number, s
     options,
     offsetMs: target - now,
     endsAt: Date.now() + seconds * 1000,
-    fakeUrgent: scenario === 'urgent',
+    fakeUrgent: scenario === 'urgent' || scenario === 'quickMsgPrayer',
     fakeDevMode: scenario === 'devMode',
+    fakeDelay: scenario === 'iqamaChange',
   };
 }
 
 /** The config the screen uses during a demo (a copy; never saved). */
 export function demoConfig(c: ThekrConfig, d: DemoState, now: number): ThekrConfig {
-  if (!d.fakeUrgent && !d.fakeDevMode) return c;
+  if (!d.fakeUrgent && !d.fakeDevMode && !d.fakeDelay) return c;
   const n: ThekrConfig = JSON.parse(JSON.stringify(c));
-  if (d.fakeUrgent) n.urgent = { text: 'هذا تنبيه عاجل تجريبي يكتبه المسجد من الجوال', until: now + DAY };
+  if (d.fakeUrgent) n.urgent = { text: d.scenario === 'quickMsgPrayer' ? 'رسالة تجريبية: سيارة بيضاء تغلق البوابة' : 'هذا تنبيه عاجل تجريبي يكتبه المسجد من الجوال', until: now + DAY };
+  if (d.fakeDelay) {
+    const st = computeState(n.settings, n.overrides, now);
+    const tg = delayTarget(st, n.settings.location.utcOffsetMinutes);
+    n.overrides = n.overrides.concat([iqamaDelay(n, tg.epochDay, tg.prayer, 10)]);
+  }
   if (d.fakeDevMode) n.system.devModeRenewedAt = now - (999 * 3600 * 1000 - 3 * DAY - 3600000);
   return n;
 }

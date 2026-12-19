@@ -147,3 +147,4 @@ main { flex: 1; min-width: 0; background: var(--panel); border: 1px solid var(--
 .center-stack.has-note .adhan-note-t { font-size: 27px; line-height: 1.6; }
 .center-stack.has-note .approved-src { font-size: 19px; }
 .lesson-note { margin-top: 10px; font-size: 28px; color: var(--accent); }
+.prayer-urgent { margin-top: 40px; font-size: 40px; padding: 14px 32px; border-radius: 14px; background: rgba(179,38,30,.35); color: #F1EBDD; max-width: 1500px; text-align: center; }

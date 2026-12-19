@@ -143,7 +143,29 @@ test('lessons on their days only; tarawih follows the coming Ramadan night', asy
   const t = { enabled: true, imam: 'الإمام', nights: Array.from({ length: 30 }, (_, i) => ({ reading: 'الجزء ' + (i + 1), imam: i === 1 ? 'إمام آخر' : '' })) };
   c = (m.applyOp(c, { op: 'tarawih', tarawih: t }, 3) as any).config;
   // 1 Ramadan 1448 = 2027-02-08, so the first night is the evening of 2027-02-07.
-  assert.deepEqual(ev.tarawihTonight(c, ymdToEpochDay(2027, 2, 7)), { night: 1, reading: 'الجزء 1', imam: 'الإمام' });
+  assert.deepEqual(ev.tarawihTonight(c, ymdToEpochDay(2027, 2, 7)), { night: 1, reading: 'الجزء 1', imam: 'الإمام', qiyam: '' });
   assert.equal(ev.tarawihTonight(c, ymdToEpochDay(2027, 2, 8))!.imam, 'إمام آخر');
   assert.equal(ev.tarawihTonight(c, ymdToEpochDay(2027, 2, 6)), null);
+});
+
+test('iqama delay and the change banner', async () => {
+  const m = await import('../src/config.js');
+  const ev = await import('../src/events.js');
+  let c = m.defaultConfig();
+  const day = ymdToEpochDay(2026, 12, 16);
+  const base = buildDaySchedule(c.settings, day).prayers.isha.iqama;
+  const o = ev.iqamaDelay(c, day, 'isha', 10);
+  c = (m.applyOp(c, { op: 'override.add', override: o }, 1) as any).config;
+  assert.equal(buildDaySchedule(c.settings, day, c.overrides).prayers.isha.iqama, base + 10 * 60000);
+  const ch = ev.iqamaChanges(c, day, Date.UTC(2026, 11, 16, 9));
+  assert.deepEqual(ch.map((x) => x.prayer + ':' + x.day), ['isha:today']);
+  assert.equal(ch[0]!.to - ch[0]!.from, 10 * 60000);
+  // A tomorrow-only change shows the day before.
+  assert.deepEqual(ev.iqamaChanges(c, day - 1, Date.UTC(2026, 11, 15, 9)).map((x) => x.prayer + ':' + x.day), ['isha:tomorrow']);
+  // Changing the regular minutes shows for 2 days, then stops.
+  const s2 = JSON.parse(JSON.stringify(c.settings)); s2.prayers.asr.iqama = { kind: 'offset', minutes: 30 };
+  const at = Date.UTC(2026, 11, 20, 9);
+  c = (m.applyOp(c, { op: 'settings', settings: s2 }, at) as any).config;
+  assert.ok(ev.iqamaChanges(c, ymdToEpochDay(2026, 12, 20), at).some((x) => x.prayer === 'asr' && x.day === 'today'));
+  assert.equal(ev.iqamaChanges(c, ymdToEpochDay(2026, 12, 23), at + 3 * 86400000).length, 0);
 });

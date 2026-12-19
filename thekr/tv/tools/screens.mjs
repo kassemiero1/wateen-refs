@@ -32,6 +32,7 @@ const shots = [
   ['with-content', R(2026, 12, 16, 12, 30), { sample: true }],
   ['tarawih', R(2027, 2, 15, 13, 0), { tarawih: true, pick: 'صلاة التراويح' }],
   ['lesson', R(2026, 12, 21, 13, 0), { lesson: true, pick: 'درس اليوم' }],
+  ['suhoor', R(2027, 2, 7, 21, 40), { tarawih: true, pick: 'الإمساك' }],
   ['adhkar-lesson', R(2026, 12, 21, 17, 32), { lesson: true }],
 ];
 const only = process.argv[2];

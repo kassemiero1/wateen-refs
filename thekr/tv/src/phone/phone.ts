@@ -3,7 +3,7 @@
 // again by the TV before it reaches the screen.
 
 import {
-  allContent, backupConfig, buildDaySchedule, CATEGORY_NAMES_AR, OCCASION_NAMES_AR, OCCASIONS, CONTENT_CATEGORIES, TAFSIR_CHOICES, TAFSIR_NAMES_AR, computeState, HIJRI_MONTHS_AR, devModeStatus, isoDate, localEpochDay, PRAYER_IDS, PRAYER_NAMES_AR,
+  allContent, backupConfig, iqamaDelay, buildDaySchedule, CATEGORY_NAMES_AR, OCCASION_NAMES_AR, OCCASIONS, CONTENT_CATEGORIES, TAFSIR_CHOICES, TAFSIR_NAMES_AR, computeState, HIJRI_MONTHS_AR, devModeStatus, isoDate, localEpochDay, PRAYER_IDS, PRAYER_NAMES_AR,
   THEME_IDS, THEME_NAMES_AR, validateSettings,
   type Announcement, type ConfigOp, type Lesson, type ContentCategory, type ContentItem, type ContentKind, type Occasion, type DisplayConfig, type PrayerId,
   type Settings, type ThekrConfig,
@@ -305,7 +305,7 @@ function tabToday() {
     h += '<section class="s"><h2>إجراءات سريعة</h2><div class="grid2">' +
       '<button class="qa" data-a="startIqama"' + (inWindow ? '' : ' disabled') + '>' + icon(ICON.play, '#8A5A12') + 'ابدأ الإقامة الآن</button>' +
       '<button class="qa" data-a="endPrayer"' + (inPrayer ? '' : ' disabled') + '>' + icon(ICON.stop, '#8A5A12') + 'انتهت الصلاة</button>' +
-      '<button class="qa" data-a="urgent">' + icon(ICON.alert, '#B3261E') + (c.urgent && c.urgent.until > now ? 'التنبيه العاجل ظاهر' : 'تنبيه عاجل') + '</button>' +
+      '<button class="qa" data-a="urgent">' + icon(ICON.alert, '#B3261E') + (c.urgent && c.urgent.until > now ? 'الرسالة السريعة ظاهرة' : 'رسالة سريعة') + '</button>' +
       '<button class="qa" data-a="newAnn">' + icon(ICON.plus, '#8A5A12') + 'إعلان جديد</button></div>' +
       (inWindow || inPrayer ? '' : '<p class="help">«ابدأ الإقامة الآن» يعمل بين الأذان والإقامة، و«انتهت الصلاة» أثناء الصلاة.</p>') + '</section>';
 
@@ -315,7 +315,8 @@ function tabToday() {
         const ov = c.overrides.find((o) => o.date === d.date && o.prayer === id && o.kind === 'iqamaTime');
         const isNext = st!.next.prayer === id && st!.next.adhan === p.adhan;
         return '<div class="row' + (isNext ? ' next' : '') + '"><div class="grow"><span class="t">' + (p.jumuah ? 'الجمعة' : PRAYER_NAMES_AR[id]) + '</span><span class="d">الإقامة ' + tt(p.iqama) + (ov ? ' · معدّلة لليوم' : '') + '</span></div>' +
-          '<span class="v num">' + tt(p.adhan) + '</span><button class="btn ghost small" data-a="iqToday" data-p="' + id + '">إقامة اليوم</button></div>';
+          '<span class="v num">' + tt(p.adhan) + '</span><div class="btns" style="flex-direction:column"><button class="btn ghost small" data-a="iqToday" data-p="' + id + '">تعديل الإقامة</button>' +
+          (p.iqama > now ? '<div class="btns"><button class="btn ghost small" data-a="iqDelay" data-p="' + id + '" data-m="5">+٥</button><button class="btn ghost small" data-a="iqDelay" data-p="' + id + '" data-m="10">+١٠</button></div>' : '') + '</div></div>';
       }).join('') +
       '<div class="row"><div class="grow"><span class="t">الشروق</span></div><span class="v num">' + tt(d.sunrise) + '</span></div></div>' +
       '<p class="help">' + esc(gregText(now, OFF(), n)) + ' · تقويم أم القرى · ' + esc(c.settings.location.city) + '</p></section>';
@@ -388,6 +389,7 @@ function tabAnn() {
   h += '<section class="s"><h2>التراويح في رمضان</h2><div class="card">' +
     '<label class="chk"><input id="tw_on" type="checkbox"' + (tw.enabled ? ' checked' : '') + '>إظهار قراءة الليلة وإمام التراويح على الشاشة في رمضان</label>' +
     '<label class="f">إمام التراويح (اختياري) <span class="h">لكل الليالي، ويمكن تغييره لليلة معيّنة</span><input id="tw_imam" type="text" maxlength="80" value="' + esc(tw.imam) + '"></label>' +
+    '<label class="f">وقت صلاة القيام في العشر الأواخر (اختياري)<input id="tw_qiyam" type="time" value="' + esc(tw.qiyamTime || '') + '"></label>' +
     '<div class="btns"><button class="btn ghost small" data-a="twFillJuz">تعبئة: جزء كل ليلة</button></div>' +
     '<details><summary class="f">الليالي الثلاثون</summary>' + tw.nights.map((x, i) => '<div class="two"><label class="f">الليلة ' + digits(i + 1, N()) + '<input class="tw_r" type="text" maxlength="120" placeholder="مثال: الجزء ' + digits(i + 1, N()) + '" value="' + esc(x.reading) + '"></label>' +
       '<label class="f">الإمام (اختياري)<input class="tw_i" type="text" maxlength="80" value="' + esc(x.imam) + '"></label></div>').join('') + '</details>' +
@@ -574,7 +576,7 @@ function tabMore() {
   h += '<section class="s"><h3>الساعة</h3><div class="card"><p>وقت الشاشة <span class="num">' + tt(tvNow()) + '</span>' + (c.system.clockOffsetMs ? ' (مصحّح بـ ' + esc(fmtSkew(c.system.clockOffsetMs)) + ')' : '') + '. ' +
     (Math.abs(skew) < 60000 ? 'مطابق لجوالك.' : 'يختلف عن جوالك بـ ' + esc(fmtSkew(skew)) + '.') + '</p>' +
     '<div class="btns"><button class="btn ghost" data-a="syncClock">اضبط وقت الشاشة من جوالي</button>' + (c.system.clockOffsetMs ? '<button class="btn ghost" data-a="clearClock">إلغاء التصحيح</button>' : '') + '</div></div></section>';
-  const demos: [string, string][] = [['tour', 'جولة على كل الحالات'], ['adhan', 'الأذان'], ['iqamaCountdown', 'العد للإقامة'], ['iqama', 'الإقامة'], ['prayer', 'الصلاة قائمة'], ['adhkar', 'أذكار بعد الصلاة'], ['friday', 'خطبة الجمعة'], ['ramadan', 'رمضان'], ['night', 'المظهر الليلي'], ['urgent', 'تنبيه عاجل'], ['devMode', 'تنبيه وضع المطوّر']];
+  const demos: [string, string][] = [['tour', 'جولة على كل الحالات'], ['adhan', 'الأذان'], ['iqamaCountdown', 'العد للإقامة'], ['iqama', 'الإقامة'], ['prayer', 'الصلاة قائمة'], ['adhkar', 'أذكار بعد الصلاة'], ['friday', 'خطبة الجمعة'], ['ramadan', 'رمضان'], ['night', 'المظهر الليلي'], ['suhoor', 'ليل رمضان (السحور)'], ['urgent', 'رسالة سريعة'], ['quickMsgPrayer', 'رسالة أثناء الصلاة'], ['iqamaChange', 'لافتة تغيّر الإقامة'], ['devMode', 'تنبيه وضع المطوّر']];
   h += '<section class="s"><h3>وضع التجربة</h3><div class="card"><p>اعرض أي حالة على الشاشة الآن لمدة دقيقة لتجربتها، مع أصواتها. اختر «في يوم من رمضان» أو «في يوم جمعة» لتراها في ذلك اليوم (مثل: رمضان + الصلاة قائمة). لا يغيّر الإعدادات ولا الأوقات الحقيقية. الجولة تعرض كل الحالات تباعًا (نحو ٣ دقائق).</p>' +
     '<label class="chk"><input id="dm_ram" type="checkbox">في يوم من رمضان</label><label class="chk"><input id="dm_fri" type="checkbox">في يوم جمعة</label>' +
     '<div class="grid2">' + demos.map(([k, n]) => '<button class="btn ghost small" data-a="demo" data-k="' + k + '">' + n + '</button>').join('') + '</div>' +
@@ -616,8 +618,9 @@ function renderSheet(): string {
       '<div class="btns"><button class="btn primary" data-a="saveAnn" data-id="' + esc(a.id) + '">حفظ</button>' + (a.id ? '<button class="btn danger" data-a="delAnn" data-id="' + esc(a.id) + '">حذف</button>' : '') + '<button class="btn ghost" data-a="close">إلغاء</button></div>';
   } else if (sh.kind === 'urgent') {
     const u = c.urgent;
-    h = '<h2>تنبيه عاجل</h2><label class="f">النص<textarea id="u_text" maxlength="300">' + esc(u ? u.text : '') + '</textarea></label>' +
-      '<label class="f">يظهر لمدة<select id="u_dur"><option value="30">٣٠ دقيقة</option><option value="60" selected>ساعة</option><option value="120">ساعتان</option><option value="240">٤ ساعات</option><option value="720">١٢ ساعة</option><option value="1440">يوم</option><option value="4320">٣ أيام</option></select></label>' +
+    h = '<h2>رسالة سريعة</h2><label class="f">النص<textarea id="u_text" maxlength="300">' + esc(u ? u.text : '') + '</textarea></label>' +
+      '<p class="help">تظهر على كل الشاشات، حتى أثناء الخطبة والصلاة. مثال: «سيارة بيضاء تغلق البوابة».</p>' +
+      '<label class="f">يظهر لمدة<select id="u_dur"><option value="10">١٠ دقائق</option><option value="30" selected>٣٠ دقيقة</option><option value="60">ساعة</option><option value="120">ساعتان</option><option value="240">٤ ساعات</option><option value="720">١٢ ساعة</option><option value="1440">يوم</option><option value="4320">٣ أيام</option></select></label>' +
       '<div class="btns"><button class="btn danger" data-a="saveUrgent">إظهار على الشاشة</button><button class="btn ghost" data-a="close">إلغاء</button></div>';
   } else if (sh.kind === 'content') {
     const it: ContentItem = sh.data || { id: '', kind: 'dhikr', text: '', source: '', status: 'active' };
@@ -684,7 +687,10 @@ function renderSheet(): string {
     const ov = c.overrides.find((o) => o.date === d.date && o.prayer === id && o.kind === 'iqamaTime') as any;
     const cur = new Date(d.prayers[id].iqama + OFF() * 60000).toISOString().slice(11, 16);
     h = '<h2>إقامة ' + PRAYER_NAMES_AR[id] + ' اليوم فقط</h2><p class="help">يعود الوقت تلقائيًا إلى المعتاد غدًا. الأذان ' + tt(d.prayers[id].adhan) + '.</p>' +
+      '<label class="f">اليوم<select id="o_day"><option value="0">اليوم</option><option value="1">غدًا</option><option value="d">تاريخ آخر</option></select></label>' +
+      '<label class="f">التاريخ (إذا اخترت تاريخًا آخر)<input id="o_date" type="date"></label>' +
       '<label class="f">وقت الإقامة<input id="o_time" type="time" value="' + (ov ? ov.time : cur) + '"></label>' +
+      '<p class="help">تظهر على الشاشة لافتة «تغيّر وقت الإقامة» قبلها بيوم وفي يومها.</p>' +
       '<div class="btns"><button class="btn primary" data-a="saveIqToday" data-p="' + id + '">حفظ</button>' + (ov ? '<button class="btn ghost" data-a="clearIqToday" data-p="' + id + '">الرجوع للمعتاد</button>' : '') + '<button class="btn ghost" data-a="close">إلغاء</button></div>';
   } else if (sh.kind === 'devDate') {
     h = '<h2>تاريخ آخر تجديد لوضع المطوّر</h2><label class="f">التاريخ<input id="dv_date" type="date" value="' + todayIso() + '"></label>' +
@@ -774,7 +780,7 @@ async function action(a: string, el: HTMLElement) {
       const r = Array.prototype.slice.call(document.querySelectorAll('.tw_r')) as HTMLInputElement[];
       const im = Array.prototype.slice.call(document.querySelectorAll('.tw_i')) as HTMLInputElement[];
       const nights = r.map((x, i) => ({ reading: x.value.trim(), imam: (im[i] ? im[i]!.value : '').trim() }));
-      await op({ op: 'tarawih', tarawih: { enabled: checked('tw_on'), imam: val('tw_imam').trim(), nights } }, 'حُفظت التراويح');
+      await op({ op: 'tarawih', tarawih: { enabled: checked('tw_on'), imam: val('tw_imam').trim(), qiyamTime: val('tw_qiyam'), nights } }, 'حُفظت التراويح');
       return;
     }
     case 'saveAnn': {
@@ -822,7 +828,18 @@ async function action(a: string, el: HTMLElement) {
     }
     case 'delContent': confirmThen('حذف النص؟', 'لا يمكن التراجع.', 'حذف', () => { void op({ op: 'content.delete', id }, 'حُذف'); }); return;
     case 'iqToday': S.sheet = { kind: 'iqToday', data: pid }; render(); return;
-    case 'saveIqToday': await op({ op: 'override.add', override: { kind: 'iqamaTime', date: todayIso(), prayer: pid, time: val('o_time') } }, 'عُدّلت إقامة اليوم'); return;
+    case 'saveIqToday': {
+      const dsel = val('o_day');
+      const date = dsel === 'd' ? val('o_date') : isoDate(localEpochDay(tvNow(), OFF()) + Number(dsel));
+      if (!date) { toast('اختر التاريخ', true); return; }
+      await op({ op: 'override.add', override: { kind: 'iqamaTime', date, prayer: pid, time: val('o_time') } }, 'عُدّلت الإقامة ليوم ' + date);
+      return;
+    }
+    case 'iqDelay': {
+      const m = Number(el.getAttribute('data-m'));
+      await op({ op: 'override.add', override: iqamaDelay(c!, localEpochDay(tvNow(), OFF()), pid, m) }, 'أُخّرت إقامة ' + PRAYER_NAMES_AR[pid] + ' ' + digits(m, N()) + ' دقائق');
+      return;
+    }
     case 'clearIqToday': await op({ op: 'override.clear', date: todayIso(), prayer: pid }, 'عادت للمعتاد'); return;
     case 'saveSettings': {
       const s = readSettings();

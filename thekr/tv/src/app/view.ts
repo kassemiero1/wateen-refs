@@ -2,7 +2,7 @@
 // strings, so the same code runs in tests and on the TV.
 
 import {
-  activeAnnouncements, allContent, buildDaySchedule, computeState, adhanTexts, contentGroups, lessonsOn, tarawihTonight, devModeStatus, linkedTafsir, displayableContent,
+  activeAnnouncements, allContent, buildDaySchedule, computeState, adhanTexts, contentGroups, iqamaChanges, lessonsOn, tarawihTonight, devModeStatus, linkedTafsir, displayableContent,
   lastThirdOfNight, pickContent, postPrayerAdhkar, CATEGORY_NAMES_AR, OCCASION_NAMES_AR, PRAYER_NAMES_AR, themeFor, DAY,
   type ContentItem, type DisplayState, type PrayerId, type ThekrConfig, type ThemeId,
 } from '../../../core/src/index.js';
@@ -146,6 +146,23 @@ function normalCards(inp: ViewInput, st: DisplayState): Card[] {
     cards.push({ key: 'friday', html: fridayHtml(inp, st, false) });
   }
 
+  // Ramadan nights: countdown to the imsak (the Fajr adhan) for suhoor.
+  {
+    const tomorrow = buildDaySchedule(c.settings, today.epochDay + 1, c.overrides);
+    const beforeDawn = now < today.prayers.fajr.adhan && today.ramadan;
+    const evening = now >= today.prayers.isha.iqama && tomorrow.ramadan;
+    if (beforeDawn || evening) {
+      const fajr = beforeDawn ? today.prayers.fajr.adhan : tomorrow.prayers.fajr.adhan;
+      const tn = tarawihTonight(c, beforeDawn ? today.epochDay - 1 : today.epochDay);
+      cards.push({
+        key: 'suhoor',
+        html: chip('السحور', '') +
+          '<div class="center-stack"><div class="lead">الإمساك (أذان الفجر) بعد</div><div class="num big-count accent" data-count="' + fajr + '">' + countdown(fajr - now, n) + '</div>' +
+          '<div class="sub-lead">أذان الفجر ' + t(fajr) + (tn && tn.qiyam ? ' · صلاة القيام ' + esc(digits(tn.qiyam, n)) : '') + '</div></div>',
+      });
+    }
+  }
+
   const tw = tarawihTonight(c, today.epochDay);
   if (tw && now >= today.prayers.dhuhr.adhan && now < today.prayers.isha.iqama + 2 * 3600000) {
     cards.push({
@@ -154,7 +171,7 @@ function normalCards(inp: ViewInput, st: DisplayState): Card[] {
         '<div class="center-stack ann">' +
         (tw.reading ? '<div class="lead">القراءة الليلة</div><div class="ann-title">' + esc(nd(tw.reading, n)) + '</div>' : '') +
         (tw.imam ? '<div class="ann-text">يؤم المصلين: ' + esc(tw.imam) + '</div>' : '') +
-        '<div class="sub-lead">بعد صلاة العشاء · الإقامة ' + t(today.prayers.isha.iqama) + '</div></div>',
+        '<div class="sub-lead">بعد صلاة العشاء · الإقامة ' + t(today.prayers.isha.iqama) + (tw.qiyam ? ' · القيام ' + esc(digits(tw.qiyam, n)) : '') + '</div></div>',
     });
   }
 
@@ -294,7 +311,7 @@ function mainFor(inp: ViewInput, st: DisplayState): { key: string; html: string 
   const ci = groups.length ? Math.floor(k / 2) : k;
   const idx = ((ci % cards.length) + cards.length) % cards.length;
   const card = cards[idx]!;
-  return { key: 'n:' + card.key + ':' + idx + '/' + cards.length + (card.key === 'ramadan' || card.key === 'friday' ? ':' + Math.floor(now / 1000) : ''), html: card.html + dots(cards.length, idx) };
+  return { key: 'n:' + card.key + ':' + idx + '/' + cards.length + (card.key === 'ramadan' || card.key === 'friday' || card.key === 'suhoor' ? ':' + Math.floor(now / 1000) : ''), html: card.html + dots(cards.length, idx) };
 }
 
 function tilesFor(inp: ViewInput, st: DisplayState): { key: string; html: string } {
@@ -347,6 +364,13 @@ function sideNote(inp: ViewInput, st: DisplayState): { key: string; html: string
   }
   if (c.urgent && c.urgent.until > inp.now && st.mode !== 'normal') {
     return { key: 'u:' + c.urgent.text, html: '<div class="note urgent"><div class="note-h">تنبيه عاجل</div><div class="note-t">' + esc(c.urgent.text) + '</div></div>' };
+  }
+  const ch = iqamaChanges(c, st.today.epochDay, inp.now).filter((x) => x.day === 'tomorrow' || x.to > inp.now - 30 * 60000);
+  if (ch.length) {
+    const off = c.settings.location.utcOffsetMinutes;
+    const t = (ms: number) => timeText(ms, off, c.display.clock24, n);
+    const text = ch.slice(0, 3).map((x) => 'إقامة ' + PRAYER_NAMES_AR[x.prayer] + (x.day === 'today' ? ' اليوم ' : ' غدًا ') + t(x.to) + ' بدل ' + t(x.from)).join('، ');
+    return { key: 'ic:' + text, html: '<div class="note warn"><div class="note-h">تغيّر وقت الإقامة</div><div class="note-t">' + esc(text) + '</div></div>' };
   }
   if (c.mosque.notice) {
     return { key: 'n:' + c.mosque.notice, html: '<div class="note"><div class="note-h">تنبيه المسجد</div><div class="note-t">' + esc(c.mosque.notice) + '</div></div>' };

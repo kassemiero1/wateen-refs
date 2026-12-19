@@ -1,4 +1,4 @@
-# Installing Thekr 0.3.4 on the LG TV and the reliability test
+# Installing Thekr 0.3.5 on the LG TV and the reliability test
 
 You need the same computer setup as the Phase 0 test (`ares` CLI already registered
 with the TV as `tv`). Nothing new to install.
@@ -6,7 +6,7 @@ with the TV as `tv`). Nothing new to install.
 ## 1. Install (replaces the Phase 0 test app, same app id)
 
 ```sh
-ares-install -d thekr-tv release/com.thekr.app_0.3.4_all.ipk
+ares-install -d thekr-tv release/com.thekr.app_0.3.5_all.ipk
 ares-launch -d thekr-tv com.thekr.app
 ```
 

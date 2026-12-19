@@ -37,6 +37,8 @@ export interface TarawihConfig {
   enabled: boolean;
   /** Imam for every night unless a night names another. */
   imam: string;
+  /** Optional qiyam start time in the last ten nights (HH:MM), '' = not shown. */
+  qiyamTime?: string;
   /** Index 0 = night 1 (the night before 1 Ramadan) … index 29 = night 30. */
   nights: { reading: string; imam: string }[];
 }
@@ -126,6 +128,8 @@ export interface ThekrConfig {
   contentPrefs: SchedulePrefs;
   overrides: Override[];
   system: SystemConfig;
+  /** The last change of the regular iqama rules, kept 2 days for the warning banner. */
+  iqamaChange: { at: number; before: Settings['prayers'] } | null;
 }
 
 export function defaultConfig(): ThekrConfig {
@@ -151,6 +155,7 @@ export function defaultConfig(): ThekrConfig {
     libraryPinned: [],
     contentPrefs: defaultSchedulePrefs(),
     overrides: [],
+    iqamaChange: null,
     system: { devModeRenewedAt: null, pinHash: null, pinSalt: null, sessions: [], pairToken: null, clockOffsetMs: 0 },
   };
 }
@@ -181,6 +186,7 @@ export function validateTarawih(t: TarawihConfig): ValidationError[] {
   const e: ValidationError[] = [];
   if (!t || !isBool(t.enabled)) return [{ path: 'enabled', message: 'قيمة غير صحيحة' }];
   if (!isStr(t.imam, 80)) e.push({ path: 'imam', message: 'الاسم طويل جدًا' });
+  if (t.qiyamTime !== undefined && t.qiyamTime !== '' && !/^([01]\d|2[0-3]):[0-5]\d$/.test(String(t.qiyamTime))) e.push({ path: 'qiyamTime', message: 'وقت غير صحيح' });
   if (!Array.isArray(t.nights) || t.nights.length !== 30 || !t.nights.every((x) => x && isStr(x.reading, 120) && isStr(x.imam, 80))) e.push({ path: 'nights', message: 'قراءة الليلة حتى ١٢٠ حرفًا' });
   return e;
 }
@@ -318,6 +324,7 @@ export function upgradeChecked(raw: unknown): { config: ThekrConfig; errors: Val
     libraryShown: Array.isArray(r.libraryShown) ? r.libraryShown : [],
     libraryPinned: Array.isArray(r.libraryPinned) ? r.libraryPinned : [],
     contentPrefs: { ...defaultSchedulePrefs(), ...(r.contentPrefs || {}) },
+    iqamaChange: r.iqamaChange && typeof r.iqamaChange.at === 'number' && r.iqamaChange.before ? r.iqamaChange : null,
     system: { ...d.system, ...(r.system || {}) },
     settings: r.settings ? { ...d.settings, ...r.settings } : d.settings,
   } as ThekrConfig;
@@ -386,6 +393,9 @@ export function applyOp(c: ThekrConfig, op: ConfigOp, now: number): OpResult {
     }
     case 'settings':
       errs = validateSettings(op.settings);
+      if (JSON.stringify(PRAYER_IDS.map((p) => n.settings.prayers[p].iqama)) !== JSON.stringify(PRAYER_IDS.map((p) => op.settings.prayers[p] && op.settings.prayers[p].iqama))) {
+        n.iqamaChange = { at: now, before: JSON.parse(JSON.stringify(n.settings.prayers)) };
+      }
       n.settings = op.settings;
       break;
     case 'mosque': {

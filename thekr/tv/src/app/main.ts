@@ -3,7 +3,7 @@
 // screen keeps running and reconnects in the background.
 
 import {
-  applyOp, devModeStatus, isoDate, localEpochDay, publicConfig, THEME_IDS, THEME_NAMES_AR, upgradeConfig, PRAYER_IDS,
+  PRAYER_NAMES_AR, delayTarget, iqamaDelay, applyOp, devModeStatus, isoDate, localEpochDay, publicConfig, THEME_IDS, THEME_NAMES_AR, upgradeConfig, PRAYER_IDS,
   type ConfigOp, type ThekrConfig,
 } from '../../../core/src/index.js';
 import { buildFrame, type Frame } from './view.js';
@@ -305,6 +305,9 @@ function render() {
     if (chipNote && f.state.mode === 'khutbah') chipNote.textContent = 'الإقامة بعد ' + countdown(f.state.countdownTo - t, config.display.numerals);
   }
   $('prayerScreen').classList.toggle('hidden', !f.prayerScreen);
+  const urg = vc.urgent && vc.urgent.until > t ? vc.urgent.text : '';
+  $('prayerUrgent').classList.toggle('hidden', !(f.prayerScreen && urg));
+  if (f.prayerScreen && urg) setText('prayerUrgent', urg);
   if (f.prayerScreen) setText('prayerClock', timeText(t, config.settings.location.utcOffsetMinutes, config.display.clock24, config.display.numerals));
   if (overlayOpen) renderOverlay();
 }
@@ -385,6 +388,13 @@ function menuItems(): Item[] {
     label: 'بدء الإقامة الآن', detail: inPrayerWindow ? '' : 'يعمل بين الأذان والإقامة', enabled: !!inPrayerWindow, confirm: true,
     run: () => st && st.prayer && doOp({ op: 'override.add', override: { kind: 'startIqamaNow', date: isoDate(st.today.epochDay), prayer: st.prayer, at: now() } }, 'بدأت الإقامة'),
   });
+  if (st) {
+    const tg = delayTarget(st, config.settings.location.utcOffsetMinutes);
+    items.push({
+      label: 'تأخير الإقامة ٥ دقائق', detail: 'إقامة ' + PRAYER_NAMES_AR[tg.prayer] + ' لهذا اليوم فقط', enabled: true, confirm: true,
+      run: () => doOp({ op: 'override.add', override: iqamaDelay(config, tg.epochDay, tg.prayer, 5) }, 'أُخّرت إقامة ' + PRAYER_NAMES_AR[tg.prayer] + ' ٥ دقائق'),
+    });
+  }
   const inPrayer = st && st.prayer && (st.mode === 'iqama' || st.mode === 'prayer');
   items.push({
     label: 'إنهاء شاشة الصلاة', detail: inPrayer ? '' : 'يعمل أثناء الصلاة', enabled: !!inPrayer, confirm: true,
@@ -532,7 +542,7 @@ function boot() {
 }
 
 // Exposed for automated screenshot tests in a desktop browser.
-(window as any).__thekr = { soundLog, get demo() { return demo; }, setNowOffset: (ms: number) => { config.system.clockOffsetMs = ms; lastFrameKeys = {}; render(); }, render, get config() { return config; }, set config(c: ThekrConfig) { saveConfig(c); render(); } };
+(window as any).__thekr = { soundLog, runDemo: (s: DemoScenario) => runDemo(s, {}), get demo() { return demo; }, setNowOffset: (ms: number) => { config.system.clockOffsetMs = ms; lastFrameKeys = {}; render(); }, render, get config() { return config; }, set config(c: ThekrConfig) { saveConfig(c); render(); } };
 void PRAYER_IDS; void publicConfig; void digits; void todayIso;
 
 document.addEventListener('DOMContentLoaded', boot);
