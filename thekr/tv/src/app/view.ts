@@ -2,7 +2,7 @@
 // strings, so the same code runs in tests and on the TV.
 
 import {
-  activeAnnouncements, allContent, buildDaySchedule, computeState, contentGroups, devModeStatus, linkedTafsir, displayableContent,
+  activeAnnouncements, allContent, buildDaySchedule, computeState, adhanTexts, contentGroups, devModeStatus, linkedTafsir, displayableContent,
   lastThirdOfNight, pickContent, postPrayerAdhkar, CATEGORY_NAMES_AR, OCCASION_NAMES_AR, PRAYER_NAMES_AR, themeFor, DAY,
   type ContentItem, type DisplayState, type PrayerId, type ThekrConfig, type ThemeId,
 } from '../../../core/src/index.js';
@@ -219,6 +219,16 @@ function prayerName(id: PrayerId, jumuah: boolean) {
   return jumuah ? PRAYER_NAMES_AR.jumuah : PRAYER_NAMES_AR[id];
 }
 
+/** A text for the time of the adhan (e.g. repeating after the muezzin), with its source. */
+function adhanNote(inp: ViewInput, st: DisplayState): string {
+  const c = inp.config;
+  const items = adhanTexts(allContent(c), { hijriMonth: st.hijri.month, today: st.today.date, categoriesOff: c.contentPrefs.categoriesOff });
+  if (!items.length) return '';
+  const it = items[Math.floor(inp.now / 20000) % items.length]!;
+  const n = c.display.numerals;
+  return '<div class="adhan-note"><div class="adhan-note-t">' + esc(nd(it.text, n)) + '</div><div class="approved-src">' + esc(nd(it.source, n)) + (it.grading ? ' · ' + esc(nd(it.grading, n)) : '') + '</div></div>';
+}
+
 function mainFor(inp: ViewInput, st: DisplayState): { key: string; html: string } {
   const c = inp.config;
   const n = c.display.numerals;
@@ -229,9 +239,9 @@ function mainFor(inp: ViewInput, st: DisplayState): { key: string; html: string 
     const slot = st.today.prayers[st.prayer];
     const mins = Math.max(0, Math.ceil((slot.iqama - now) / 60000));
     return {
-      key: 'adhan:' + st.prayer + ':' + mins,
-      html: '<div class="center-stack full"><div class="lead">حان الآن موعد أذان</div><div class="adhan-name accent">' + prayerName(st.prayer, st.jumuah) + '</div>' +
-        '<div class="lead">الإقامة بعد ' + minutesText(mins, n) + '</div></div>',
+      key: 'adhan:' + st.prayer + ':' + mins + ':' + Math.floor(now / 20000),
+      html: '<div class="center-stack full' + (adhanNote(inp, st) ? ' has-note' : '') + '"><div class="lead">حان الآن موعد أذان</div><div class="adhan-name accent">' + prayerName(st.prayer, st.jumuah) + '</div>' +
+        '<div class="lead">الإقامة بعد ' + minutesText(mins, n) + '</div>' + adhanNote(inp, st) + '</div>',
     };
   }
   if (st.mode === 'iqamaCountdown' && st.prayer) {

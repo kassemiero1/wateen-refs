@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { activeOccasions, contentGroups, defaultSchedulePrefs, pickContent, postPrayerAdhkar, type PickContext } from '../src/scheduler.js';
+import { activeOccasions, adhanTexts, contentGroups, defaultSchedulePrefs, pickContent, postPrayerAdhkar, type PickContext } from '../src/scheduler.js';
 import { importLibrary } from '../src/import.js';
 import { buildDaySchedule } from '../src/schedule.js';
 import { defaultSettings } from '../src/settings.js';
@@ -116,4 +116,10 @@ test('the real library file imports cleanly into the app', async () => {
     assert.ok(i.text && i.source, i.id);
     if (i.forId) assert.ok(ids.has(i.forId), i.id + ' → ' + i.forId);
   }
+});
+
+test('adhan texts show only on the adhan screen', () => {
+  const items = [it('a1', { occasions: ['adhan'] }), it('h1', { category: 'hadith' })];
+  assert.deepEqual(contentGroups(items, ctx(R(2026, 12, 16, 12, 0))).flatMap((g) => g.items.map((i) => i.id)), ['h1']);
+  assert.deepEqual(adhanTexts(items, { hijriMonth: 7, today: '2026-12-16', categoriesOff: [] }).map((i) => i.id), ['a1']);
 });

@@ -94,7 +94,9 @@ export function contentGroups(all: readonly ContentItem[], ctx: PickContext): Gr
     // Post-prayer adhkar belong only to the adhkar screen.
     .filter((i) => !(isDhikr(i) && i.occasions && i.occasions.length && i.occasions.every((o) => POST_PRAYER_OCCASIONS.includes(o))))
     // Tafsir linked to an ayah shows under that ayah, not on its own.
-    .filter((i) => !i.forId);
+    .filter((i) => !i.forId)
+    // Adhan texts belong only to the adhan screen.
+    .filter((i) => !(i.occasions && i.occasions.includes('adhan')));
 
   if (!prefs.auto) {
     return base.length ? [{ key: 'all', items: base.slice().sort(byPriority), weight: 1 }] : [];
@@ -169,4 +171,12 @@ export function postPrayerAdhkar(all: readonly ContentItem[], prayer: PrayerId |
       const o = i.occasions || [];
       return o.includes('after_fard') || (!!prayer && o.includes(('after_' + prayer) as Occasion));
     });
+}
+
+/** Texts for the adhan screen (occasion 'adhan'). */
+export function adhanTexts(all: readonly ContentItem[], ctx: { hijriMonth: number; today: string; categoriesOff: ContentCategory[] }): ContentItem[] {
+  const off = new Set(ctx.categoriesOff);
+  return displayableContent(all, undefined, { hijriMonth: ctx.hijriMonth, today: ctx.today })
+    .filter((i) => !(i.category && off.has(i.category)))
+    .filter((i) => !!i.occasions && i.occasions.includes('adhan'));
 }
