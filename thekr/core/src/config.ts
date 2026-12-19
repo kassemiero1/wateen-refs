@@ -4,7 +4,7 @@
 
 import type { ContentItem, ContentKind } from './content.js';
 import { LIBRARY } from './library.js';
-import { defaultSchedulePrefs, type SchedulePrefs } from './scheduler.js';
+import { defaultSchedulePrefs, TAFSIR_CHOICES, type SchedulePrefs } from './scheduler.js';
 import { CONTENT_CATEGORIES, OCCASIONS } from './content.js';
 import { buildDaySchedule, type DaySchedule } from './schedule.js';
 import {
@@ -16,6 +16,30 @@ import { DAY, isoDate, localEpochDay, parseIsoDate } from './time.js';
 export type ThemeId = 'mihrab' | 'sajjad' | 'jidar' | 'hajar';
 export const THEME_IDS: readonly ThemeId[] = ['mihrab', 'sajjad', 'jidar', 'hajar'];
 export const THEME_NAMES_AR: Record<ThemeId, string> = { mihrab: 'محراب', sajjad: 'سجّاد', jidar: 'جدار', hajar: 'حجر' };
+
+/** A lesson the imam gives after a prayer on some days (not every day). */
+export interface Lesson {
+  id: string;
+  title: string;
+  teacher: string;
+  prayer: PrayerId;
+  /** Weekdays it repeats on (0 = Sunday … 6 = Saturday); empty = only on `dates`. */
+  weekdays: number[];
+  /** Single dates (YYYY-MM-DD) for lessons that are not weekly. */
+  dates: string[];
+  startDate: string;
+  endDate: string;
+  enabled: boolean;
+}
+
+/** Tarawih in Ramadan: what is read each night and who leads (both optional). */
+export interface TarawihConfig {
+  enabled: boolean;
+  /** Imam for every night unless a night names another. */
+  imam: string;
+  /** Index 0 = night 1 (the night before 1 Ramadan) … index 29 = night 30. */
+  nights: { reading: string; imam: string }[];
+}
 
 export interface Announcement {
   id: string;
@@ -88,6 +112,8 @@ export interface ThekrConfig {
   mosque: MosqueInfo;
   display: DisplayConfig;
   announcements: Announcement[];
+  lessons: Lesson[];
+  tarawih: TarawihConfig;
   urgent: UrgentMessage | null;
   content: ContentItem[];
   /** Ids of built-in library texts the manager chose not to show. */
@@ -116,6 +142,8 @@ export function defaultConfig(): ThekrConfig {
       sound: { alertOn: true, alertVolume: 50, iqamaOn: true, iqamaVolume: 60, triggers: { adhan: true, urgent: true, announcement: false, iqamaSoon: false } },
     },
     announcements: [],
+    lessons: [],
+    tarawih: { enabled: false, imam: '', nights: Array.from({ length: 30 }, () => ({ reading: '', imam: '' })) },
     urgent: null,
     content: [],
     libraryHidden: [],
@@ -134,6 +162,28 @@ const isStr = (v: unknown, max: number): v is string => typeof v === 'string' &&
 const isBool = (v: unknown): v is boolean => typeof v === 'boolean';
 const isTheme = (v: unknown): v is ThemeId => THEME_IDS.includes(v as ThemeId);
 const okDate = (v: unknown) => v === '' || (typeof v === 'string' && parseIsoDate(v) !== null);
+
+export function validateLesson(l: Lesson): ValidationError[] {
+  const e: ValidationError[] = [];
+  if (!isStr(l.id, 40) || !l.id) e.push({ path: 'id', message: 'معرّف مفقود' });
+  if (!isStr(l.title, 120) || !l.title.trim()) e.push({ path: 'title', message: 'اكتب عنوان الدرس' });
+  if (!isStr(l.teacher, 80)) e.push({ path: 'teacher', message: 'الاسم طويل جدًا' });
+  if (!PRAYER_IDS.includes(l.prayer)) e.push({ path: 'prayer', message: 'اختر الصلاة' });
+  if (!Array.isArray(l.weekdays) || !l.weekdays.every((d) => Number.isInteger(d) && d >= 0 && d <= 6)) e.push({ path: 'weekdays', message: 'أيام غير صحيحة' });
+  if (!Array.isArray(l.dates) || l.dates.length > 60 || !l.dates.every((d) => okDate(d) && d !== '')) e.push({ path: 'dates', message: 'تاريخ غير صحيح' });
+  if (Array.isArray(l.weekdays) && Array.isArray(l.dates) && !l.weekdays.length && !l.dates.length) e.push({ path: 'weekdays', message: 'اختر أيام الدرس أو تاريخه' });
+  if (!okDate(l.startDate) || !okDate(l.endDate)) e.push({ path: 'startDate', message: 'تاريخ غير صحيح' });
+  if (!isBool(l.enabled)) e.push({ path: 'enabled', message: 'قيمة غير صحيحة' });
+  return e;
+}
+
+export function validateTarawih(t: TarawihConfig): ValidationError[] {
+  const e: ValidationError[] = [];
+  if (!t || !isBool(t.enabled)) return [{ path: 'enabled', message: 'قيمة غير صحيحة' }];
+  if (!isStr(t.imam, 80)) e.push({ path: 'imam', message: 'الاسم طويل جدًا' });
+  if (!Array.isArray(t.nights) || t.nights.length !== 30 || !t.nights.every((x) => x && isStr(x.reading, 120) && isStr(x.imam, 80))) e.push({ path: 'nights', message: 'قراءة الليلة حتى ١٢٠ حرفًا' });
+  return e;
+}
 
 export function validateAnnouncement(a: Announcement): ValidationError[] {
   const e: ValidationError[] = [];
@@ -174,6 +224,10 @@ export function validateSchedulePrefs(p: SchedulePrefs): ValidationError[] {
   if (!Array.isArray(p.categoriesOff) || !p.categoriesOff.every((x) => CONTENT_CATEGORIES.includes(x))) e.push({ path: 'categoriesOff', message: 'قسم غير معروف' });
   if (!(Number.isInteger(p.morningMinutesAfterSunrise) && p.morningMinutesAfterSunrise >= 0 && p.morningMinutesAfterSunrise <= 360)) e.push({ path: 'morningMinutesAfterSunrise', message: 'من ٠ إلى ٣٦٠ دقيقة' });
   if (!(Number.isInteger(p.suhoorMinutes) && p.suhoorMinutes >= 10 && p.suhoorMinutes <= 180)) e.push({ path: 'suhoorMinutes', message: 'من ١٠ إلى ١٨٠ دقيقة' });
+  if (!['continuous', 'daily', 'weekly'].includes(p.rotation)) e.push({ path: 'rotation', message: 'قيمة غير صحيحة' });
+  if (!(Number.isInteger(p.perPeriod) && p.perPeriod >= 1 && p.perPeriod <= 50)) e.push({ path: 'perPeriod', message: 'من ١ إلى ٥٠ نصًا' });
+  if (!TAFSIR_CHOICES.includes(p.tafsir)) e.push({ path: 'tafsir', message: 'قيمة غير صحيحة' });
+  if (!isBool(p.hadithExplanations)) e.push({ path: 'hadithExplanations', message: 'قيمة غير صحيحة' });
   return e;
 }
 
@@ -218,6 +272,9 @@ export function validateConfig(c: ThekrConfig): ValidationError[] {
   if (!Array.isArray(c.libraryShown) || c.libraryShown.length > 5000) e.push({ path: 'libraryShown', message: 'قيمة غير صحيحة' });
   if (!Array.isArray(c.libraryPinned) || c.libraryPinned.length > 500) e.push({ path: 'libraryPinned', message: 'قيمة غير صحيحة' });
   pre('contentPrefs', validateSchedulePrefs(c.contentPrefs));
+  if (!Array.isArray(c.lessons) || c.lessons.length > 30) e.push({ path: 'lessons', message: 'الحد ٣٠ درسًا' });
+  else c.lessons.forEach((l, i) => pre(`lessons.${i}`, validateLesson(l)));
+  pre('tarawih', validateTarawih(c.tarawih));
   if (!Array.isArray(c.overrides) || c.overrides.length > 60) e.push({ path: 'overrides', message: 'الحد ٦٠ تعديلًا' });
   else c.overrides.forEach((o, i) => pre(`overrides.${i}`, validateOverride(o)));
   const s = c.system;
@@ -227,8 +284,14 @@ export function validateConfig(c: ThekrConfig): ValidationError[] {
 
 /** Loads a saved copy, falling back to defaults field by field for anything missing. */
 export function upgradeConfig(raw: unknown): ThekrConfig {
+  const r = upgradeChecked(raw);
+  return r.errors.length ? defaultConfig() : r.config;
+}
+
+/** Like upgradeConfig, but says what is wrong instead of falling back to defaults. */
+export function upgradeChecked(raw: unknown): { config: ThekrConfig; errors: ValidationError[] } {
   const d = defaultConfig();
-  if (!raw || typeof raw !== 'object') return d;
+  if (!raw || typeof raw !== 'object') return { config: d, errors: [{ path: '', message: 'الملف ليس نسخة احتياطية من ذكر' }] };
   const r = raw as Partial<ThekrConfig>;
   const c: ThekrConfig = {
     ...d,
@@ -249,6 +312,8 @@ export function upgradeConfig(raw: unknown): ThekrConfig {
       void approvedBy; void approvedAt;
       return { ...rest, status: it && (it.status === 'retired' || it.status === 'hidden') ? 'hidden' : 'active', origin: 'mosque' };
     }) : d.content,
+    lessons: Array.isArray(r.lessons) ? r.lessons : [],
+    tarawih: r.tarawih && Array.isArray(r.tarawih.nights) ? r.tarawih : d.tarawih,
     libraryHidden: Array.isArray(r.libraryHidden) ? r.libraryHidden : [],
     libraryShown: Array.isArray(r.libraryShown) ? r.libraryShown : [],
     libraryPinned: Array.isArray(r.libraryPinned) ? r.libraryPinned : [],
@@ -256,7 +321,13 @@ export function upgradeConfig(raw: unknown): ThekrConfig {
     system: { ...d.system, ...(r.system || {}) },
     settings: r.settings ? { ...d.settings, ...r.settings } : d.settings,
   } as ThekrConfig;
-  return validateConfig(c).length === 0 ? c : d;
+  return { config: c, errors: validateConfig(c) };
+}
+
+/** A backup file for the phone: everything except the PIN, sessions and pairing link. */
+export function backupConfig(c: ThekrConfig): unknown {
+  const { system, ...rest } = c;
+  return { thekrBackup: 1, ...rest, system: { devModeRenewedAt: system.devModeRenewedAt, clockOffsetMs: system.clockOffsetMs } };
 }
 
 /** The copy sent to phones and to the screen: no PIN material, no session keys. */
@@ -281,7 +352,11 @@ export type ConfigOp =
   | { op: 'override.add'; override: Override }
   | { op: 'override.clear'; date: string; prayer: PrayerId }
   | { op: 'devMode.renewed'; at: number }
-  | { op: 'clock.offset'; offsetMs: number };
+  | { op: 'clock.offset'; offsetMs: number }
+  | { op: 'restore'; backup: unknown }
+  | { op: 'lesson.upsert'; item: Lesson }
+  | { op: 'lesson.delete'; id: string }
+  | { op: 'tarawih'; tarawih: TarawihConfig };
 
 export type OpResult = { ok: true; config: ThekrConfig } | { ok: false; errors: ValidationError[] };
 
@@ -296,6 +371,19 @@ export function applyOp(c: ThekrConfig, op: ConfigOp, now: number): OpResult {
   let errs: ValidationError[] = [];
   if (!op || typeof op !== 'object') return fail('تعديل غير معروف');
   switch (op.op) {
+    case 'restore': {
+      const b = op.backup as any;
+      if (!b || b.thekrBackup !== 1) return fail('الملف ليس نسخة احتياطية من ذكر');
+      const up = upgradeChecked({ ...b, system: undefined });
+      if (up.errors.length) return { ok: false, errors: up.errors };
+      // Keep this TV's PIN, sessions and pairing link; take everything else from the file.
+      const sys = n.system;
+      const rev = n.rev;
+      Object.assign(n, up.config);
+      n.system = { ...sys, devModeRenewedAt: b.system && typeof b.system.devModeRenewedAt === 'number' ? b.system.devModeRenewedAt : sys.devModeRenewedAt };
+      n.rev = rev;
+      break;
+    }
     case 'settings':
       errs = validateSettings(op.settings);
       n.settings = op.settings;
@@ -318,6 +406,21 @@ export function applyOp(c: ThekrConfig, op: ConfigOp, now: number): OpResult {
       else n.announcements.push({ ...op.item, createdAt: now });
       break;
     }
+    case 'lesson.upsert': {
+      errs = validateLesson(op.item);
+      const i = n.lessons.findIndex((x) => x.id === op.item.id);
+      if (i >= 0) n.lessons[i] = op.item;
+      else if (n.lessons.length >= 30) return fail('الحد ٣٠ درسًا');
+      else n.lessons.push(op.item);
+      break;
+    }
+    case 'lesson.delete':
+      n.lessons = n.lessons.filter((x) => x.id !== op.id);
+      break;
+    case 'tarawih':
+      errs = validateTarawih(op.tarawih);
+      n.tarawih = op.tarawih;
+      break;
     case 'announcement.delete':
       n.announcements = n.announcements.filter((a) => a.id !== op.id);
       break;

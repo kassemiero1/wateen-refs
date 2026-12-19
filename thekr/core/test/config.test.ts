@@ -108,3 +108,42 @@ test('announcements show only inside their dates; auto theme follows sunrise/mag
   assert.equal(themeFor(c.display, day, NOW), 'jidar');
   assert.equal(themeFor(c.display, day, day.prayers.isha.adhan), 'sajjad');
 });
+
+test('backup and restore keep everything but the PIN, and refuse other files', async () => {
+  const m = await import('../src/config.js');
+  let c = m.defaultConfig();
+  c.system.pinHash = 'h'; c.system.pinSalt = 's';
+  let r = m.applyOp(c, { op: 'mosque', mosque: { name: 'جامع تجربة', subtitle: '', notice: '', khutbahTitle: '', khatib: '' } }, 1);
+  assert.ok(r.ok); c = (r as any).config;
+  r = m.applyOp(c, { op: 'content.show', id: 'nawawi-1', show: false }, 2);
+  c = (r as any).config;
+  const file = JSON.parse(JSON.stringify(m.backupConfig(c)));
+  assert.equal(file.system.pinHash, undefined);
+  const fresh = m.defaultConfig(); fresh.system.pinHash = 'other';
+  r = m.applyOp(fresh, { op: 'restore', backup: file }, 3);
+  assert.ok(r.ok);
+  const back = (r as any).config;
+  assert.equal(back.mosque.name, 'جامع تجربة');
+  assert.equal(back.system.pinHash, 'other');
+  assert.equal(back.rev, fresh.rev + 1);
+  assert.equal(m.applyOp(fresh, { op: 'restore', backup: { hello: 1 } }, 3).ok, false);
+});
+
+test('lessons on their days only; tarawih follows the coming Ramadan night', async () => {
+  const m = await import('../src/config.js');
+  const ev = await import('../src/events.js');
+  let c = m.defaultConfig();
+  const l = { id: 'l1', title: 'درس الفقه', teacher: '', prayer: 'maghrib' as const, weekdays: [1], dates: ['2026-12-17'], startDate: '', endDate: '', enabled: true };
+  const r = m.applyOp(c, { op: 'lesson.upsert', item: l }, 1);
+  assert.ok(r.ok); c = (r as any).config;
+  assert.equal(ev.lessonsOn(c.lessons, ymdToEpochDay(2026, 12, 21)).length, 1); // Monday
+  assert.equal(ev.lessonsOn(c.lessons, ymdToEpochDay(2026, 12, 22)).length, 0);
+  assert.equal(ev.lessonsOn(c.lessons, ymdToEpochDay(2026, 12, 17)).length, 1); // single date
+  assert.equal(m.applyOp(c, { op: 'lesson.upsert', item: { ...l, id: 'l2', weekdays: [], dates: [] } }, 2).ok, false);
+  const t = { enabled: true, imam: 'الإمام', nights: Array.from({ length: 30 }, (_, i) => ({ reading: 'الجزء ' + (i + 1), imam: i === 1 ? 'إمام آخر' : '' })) };
+  c = (m.applyOp(c, { op: 'tarawih', tarawih: t }, 3) as any).config;
+  // 1 Ramadan 1448 = 2027-02-08, so the first night is the evening of 2027-02-07.
+  assert.deepEqual(ev.tarawihTonight(c, ymdToEpochDay(2027, 2, 7)), { night: 1, reading: 'الجزء 1', imam: 'الإمام' });
+  assert.equal(ev.tarawihTonight(c, ymdToEpochDay(2027, 2, 8))!.imam, 'إمام آخر');
+  assert.equal(ev.tarawihTonight(c, ymdToEpochDay(2027, 2, 6)), null);
+});

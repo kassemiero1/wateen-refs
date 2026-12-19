@@ -22,10 +22,27 @@ export interface SchedulePrefs {
   morningMinutesAfterSunrise: number;
   /** How many minutes before Fajr "suhoor" starts. */
   suhoorMinutes: number;
+  /**
+   * continuous: every enabled text takes turns all the time.
+   * daily / weekly: a fixed set of `perPeriod` texts rotates for the whole day / week
+   * (weeks start Saturday), then the next set. Texts tied to a time window still show in it.
+   */
+  rotation: 'continuous' | 'daily' | 'weekly';
+  perPeriod: number;
+  /** Which tafsir shows under an ayah. auto = the shortest one available. */
+  tafsir: TafsirChoice;
+  /** Show the short explanation under a hadith when one exists. */
+  hadithExplanations: boolean;
 }
 
+export type TafsirChoice = 'auto' | 'sadi' | 'mukhtasar' | 'muyassar' | 'none';
+export const TAFSIR_CHOICES: readonly TafsirChoice[] = ['auto', 'muyassar', 'mukhtasar', 'sadi', 'none'];
+export const TAFSIR_NAMES_AR: Record<TafsirChoice, string> = {
+  auto: 'الأقصر المتاح', sadi: 'تفسير السعدي', mukhtasar: 'المختصر في التفسير', muyassar: 'التفسير الميسر', none: 'بدون تفسير',
+};
+
 export function defaultSchedulePrefs(): SchedulePrefs {
-  return { auto: true, categoriesOff: [], morningMinutesAfterSunrise: 120, suhoorMinutes: 60 };
+  return { auto: true, categoriesOff: [], morningMinutesAfterSunrise: 120, suhoorMinutes: 60, rotation: 'continuous', perPeriod: 6, tafsir: 'auto', hadithExplanations: true };
 }
 
 export interface Windows { [k: string]: boolean }
@@ -121,13 +138,35 @@ export function contentGroups(all: readonly ContentItem[], ctx: PickContext): Gr
     cats.get(k)!.push(i);
   }
   for (const [k, items] of cats) add('cat:' + k, items, 1);
+  if (prefs.rotation === 'daily' || prefs.rotation === 'weekly') return periodGroups(groups, prefs, ctx.today.epochDay);
   return groups;
+}
+
+/** Daily / weekly mode: replace the general groups by one fixed set for this day or week. */
+function periodGroups(groups: Group[], prefs: SchedulePrefs, epochDay: number): Group[] {
+  const occ = groups.filter((g) => g.key.startsWith('occ:'));
+  const general = groups.filter((g) => !g.key.startsWith('occ:'));
+  if (!general.length) return occ;
+  // Saturday-based week number (weekday 6 = Saturday).
+  const period = prefs.rotation === 'daily' ? epochDay : Math.floor((epochDay - ((weekday(epochDay) + 1) % 7)) / 7);
+  const n = Math.max(1, prefs.perPeriod);
+  const total = general.reduce((s, g) => s + g.items.length, 0);
+  const take = Math.min(n, total);
+  const picked: ContentItem[] = [];
+  const seen = new Set<string>();
+  for (let k = 0; picked.length < take && k < take * 20; k++) {
+    const p = pickContent(general, period * take + k);
+    if (p && !seen.has(p.item.id)) { seen.add(p.item.id); picked.push(p.item); }
+  }
+  return occ.concat([{ key: prefs.rotation === 'daily' ? 'day' : 'week', items: picked, weight: 2 }]);
 }
 
 /** Tafsir texts linked to this item (shown as its explanation), unless the tafsir section is off. */
 export function linkedTafsir(all: readonly ContentItem[], item: ContentItem, prefs: SchedulePrefs): ContentItem[] {
-  if (prefs.categoriesOff.includes('tafsir')) return [];
-  return all.filter((x) => x.forId === item.id && x.status === 'active');
+  if (prefs.categoriesOff.includes('tafsir') || prefs.tafsir === 'none') return [];
+  const list = all.filter((x) => x.forId === item.id && x.status === 'active');
+  if (prefs.tafsir === 'auto') return list.slice().sort((a, b) => a.text.length - b.text.length).slice(0, 1);
+  return list.filter((x) => (x.book || 'sadi') === prefs.tafsir).slice(0, 1);
 }
 
 /** Turn order of groups, with heavier groups spread out (e.g. A B A C A D). */

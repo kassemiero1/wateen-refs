@@ -3,9 +3,9 @@
 // again by the TV before it reaches the screen.
 
 import {
-  allContent, buildDaySchedule, CATEGORY_NAMES_AR, OCCASION_NAMES_AR, OCCASIONS, CONTENT_CATEGORIES, computeState, HIJRI_MONTHS_AR, devModeStatus, isoDate, localEpochDay, PRAYER_IDS, PRAYER_NAMES_AR,
+  allContent, backupConfig, buildDaySchedule, CATEGORY_NAMES_AR, OCCASION_NAMES_AR, OCCASIONS, CONTENT_CATEGORIES, TAFSIR_CHOICES, TAFSIR_NAMES_AR, computeState, HIJRI_MONTHS_AR, devModeStatus, isoDate, localEpochDay, PRAYER_IDS, PRAYER_NAMES_AR,
   THEME_IDS, THEME_NAMES_AR, validateSettings,
-  type Announcement, type ConfigOp, type ContentCategory, type ContentItem, type ContentKind, type Occasion, type DisplayConfig, type PrayerId,
+  type Announcement, type ConfigOp, type Lesson, type ContentCategory, type ContentItem, type ContentKind, type Occasion, type DisplayConfig, type PrayerId,
   type Settings, type ThekrConfig,
 } from '../../../core/src/index.js';
 import { countdown, daysText, digits, esc, gregText, hijriText, localParts, timeText } from '../shared/format.js';
@@ -232,7 +232,7 @@ function renderHeaderOnly() {
 }
 
 function nav() {
-  const tabs: [Tab, string, string][] = [['today', 'اليوم', ICON.today], ['ann', 'الإعلانات', ICON.ann], ['content', 'المحتوى', ICON.content], ['prayer', 'الصلاة', ICON.prayer], ['more', 'المزيد', ICON.more]];
+  const tabs: [Tab, string, string][] = [['today', 'اليوم', ICON.today], ['ann', 'الإعلانات', ICON.ann], ['content', 'المكتبة', ICON.content], ['prayer', 'الصلاة', ICON.prayer], ['more', 'المزيد', ICON.more]];
   return '<nav class="tabs" aria-label="التنقل">' + tabs.map(([id, name, ic]) => '<button data-tab="' + id + '"' + (S.tab === id ? ' aria-current="page"' : '') + '>' + icon(ic) + name + '</button>').join('') + '</nav>';
 }
 
@@ -374,8 +374,28 @@ function tabAnn() {
         '<button class="btn ghost small" data-a="editAnn" data-id="' + esc(a.id) + '">تعديل</button></div>';
     }).join('') + '</div>';
   }
-  return h + '</section>';
+  h += '</section>';
+  // Lessons
+  h += '<section class="s"><div class="top-row"><h2>الدروس (' + digits(c.lessons.length, N()) + ')</h2><button class="btn honey small" data-a="newLesson">درس جديد</button></div>';
+  h += c.lessons.length ? '<div class="card flush">' + c.lessons.map((l) => {
+    const when = (l.weekdays.length ? 'كل ' + l.weekdays.map((d) => WEEKDAYS_AR[d]).join(' و') : '') + (l.dates.length ? (l.weekdays.length ? ' · ' : '') + l.dates.join('، ') : '');
+    return '<div class="row"><div class="grow"><span class="t">' + esc(l.title) + '</span><span class="d">' + (l.enabled ? '' : 'متوقف · ') + 'بعد ' + PRAYER_NAMES_AR[l.prayer] + ' · ' + esc(when) + (l.teacher ? ' · ' + esc(l.teacher) : '') + '</span></div>' +
+      '<button class="btn ghost small" data-a="editLesson" data-id="' + esc(l.id) + '">تعديل</button></div>';
+  }).join('') + '</div>' : '<div class="card"><p>لا توجد دروس. الدرس يظهر على الشاشة في يومه فقط، وتُذكر بعد أذكار الصلاة.</p></div>';
+  h += '</section>';
+  // Tarawih
+  const tw = c.tarawih;
+  h += '<section class="s"><h2>التراويح في رمضان</h2><div class="card">' +
+    '<label class="chk"><input id="tw_on" type="checkbox"' + (tw.enabled ? ' checked' : '') + '>إظهار قراءة الليلة وإمام التراويح على الشاشة في رمضان</label>' +
+    '<label class="f">إمام التراويح (اختياري) <span class="h">لكل الليالي، ويمكن تغييره لليلة معيّنة</span><input id="tw_imam" type="text" maxlength="80" value="' + esc(tw.imam) + '"></label>' +
+    '<div class="btns"><button class="btn ghost small" data-a="twFillJuz">تعبئة: جزء كل ليلة</button></div>' +
+    '<details><summary class="f">الليالي الثلاثون</summary>' + tw.nights.map((x, i) => '<div class="two"><label class="f">الليلة ' + digits(i + 1, N()) + '<input class="tw_r" type="text" maxlength="120" placeholder="مثال: الجزء ' + digits(i + 1, N()) + '" value="' + esc(x.reading) + '"></label>' +
+      '<label class="f">الإمام (اختياري)<input class="tw_i" type="text" maxlength="80" value="' + esc(x.imam) + '"></label></div>').join('') + '</details>' +
+    '<div class="btns"><button class="btn primary" data-a="saveTarawih">حفظ التراويح</button></div></div></section>';
+  return h;
 }
+
+const WEEKDAYS_AR = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
 
 /* ---------------- tab: content ---------------- */
 const KIND_AR: Record<ContentKind, string> = { ayah: 'آية', hadith: 'حديث', dhikr: 'ذكر', postPrayerAdhkar: 'أذكار بعد الصلاة', reminder: 'تذكير' };
@@ -404,6 +424,11 @@ function scheduleCard(): string {
     '<p class="help">عند التفعيل: أذكار الصباح بعد الفجر، وأذكار المساء بعد العصر، ونصوص قيام الليل والثلث الأخير والسحر في أوقاتها، والاعتكاف في العشر الأواخر، والجمعة من مغرب الخميس، ونصوص كل شهر هجري في شهره. النصوص المثبّتة تظهر أكثر. عند الإيقاف تُعرض النصوص الظاهرة بالترتيب حسب الأولوية.</p>' +
     '<div class="two"><label class="f">وقت الصباح حتى (دقائق بعد الشروق)<input id="sp_morning" type="number" min="0" max="300" value="' + p.morningMinutesAfterSunrise + '"></label>' +
     '<label class="f">السحر (دقائق قبل الفجر)<input id="sp_suhoor" type="number" min="15" max="180" value="' + p.suhoorMinutes + '"></label></div>' +
+    '<label class="f">طريقة التناوب<select id="sp_rot">' +
+      [['continuous', 'كل النصوص بالتناوب طوال الوقت'], ['daily', 'مجموعة جديدة كل يوم'], ['weekly', 'مجموعة جديدة كل أسبوع (من السبت)']].map(([v, t]) => '<option value="' + v + '"' + (p.rotation === v ? ' selected' : '') + '>' + t + '</option>').join('') + '</select></label>' +
+    '<label class="f">عدد النصوص في المجموعة <span class="h">لليوم أو للأسبوع؛ نصوص الأوقات مثل أذكار الصباح تظهر في وقتها دائمًا</span><input id="sp_per" type="number" min="1" max="50" value="' + p.perPeriod + '"></label>' +
+    '<label class="f">التفسير تحت الآية<select id="sp_taf">' + TAFSIR_CHOICES.map((v) => '<option value="' + v + '"' + (p.tafsir === v ? ' selected' : '') + '>' + TAFSIR_NAMES_AR[v] + '</option>').join('') + '</select></label>' +
+    '<label class="chk"><input id="sp_hex" type="checkbox"' + (p.hadithExplanations ? ' checked' : '') + '>إظهار شرح مختصر تحت الحديث (إن وُجد)</label>' +
     '<details><summary class="f">الأقسام الظاهرة (' + digits(CONTENT_CATEGORIES.length - p.categoriesOff.length, n) + ' من ' + digits(CONTENT_CATEGORIES.length, n) + ')</summary><div class="two">' + cats + '</div></details>' +
     '<div class="btns"><button class="btn primary" data-a="savePrefs">حفظ الجدولة</button></div></div></section>';
 }
@@ -414,7 +439,7 @@ function tabContent() {
   const all = allContent(c);
   const lib = all.filter((x) => x.origin === 'builtin');
   const own = all.filter((x) => x.origin !== 'builtin');
-  let h = header('المحتوى الشرعي');
+  let h = header('المكتبة');
   h += '<section class="s"><p class="help">كل نص يظهر على الشاشة مع مصدره. يمكنك إخفاء أي نص أو إظهاره أو تثبيته ليظهر أكثر، وإضافة نصوص المسجد. النصوص الخاصة بشهر أو وقت معيّن تظهر في وقتها فقط.</p>' +
     '<input id="c_q" type="search" class="search" placeholder="ابحث في النصوص والمصادر"></section>';
   h += scheduleCard();
@@ -507,6 +532,8 @@ function tabMore() {
   const n = N();
   let h = header('المزيد');
   h += devModeCard(false);
+  h += '<section class="s"><h3>نسخة احتياطية</h3><div class="card"><p class="help">احفظ نسخة من كل الإعدادات والإعلانات والنصوص على جوالك. قد يمسح نظام التلفاز بيانات التطبيق عند بعض التحديثات، فاحفظ نسخة قبل كل تحديث. الرمز السري لا يُحفظ في النسخة.</p>' +
+    '<div class="btns"><button class="btn primary" data-a="backup">حفظ نسخة على الجوال</button><label class="btn ghost">استعادة من ملف<input id="restoreFile" type="file" accept=".json,application/json" hidden></label></div></div></section>';
   h += '<section class="s"><h3>المسجد</h3><div class="card">' +
     '<label class="f">اسم المسجد<input id="m_name" type="text" maxlength="120" value="' + esc(c.mosque.name) + '"></label>' +
     '<label class="f">سطر تحت الاسم<input id="m_sub" type="text" maxlength="120" value="' + esc(c.mosque.subtitle) + '"></label>' +
@@ -617,6 +644,18 @@ function renderSheet(): string {
       '<details><summary class="f">أذكار بعد صلوات محددة فقط (اختياري)</summary><div class="two">' + prs + '</div></details>' +
       '<label class="chk"><input id="c_on" type="checkbox"' + (it.status !== 'hidden' ? ' checked' : '') + '>يظهر على الشاشة</label>' +
       '<div class="btns"><button class="btn primary" data-a="saveContent" data-id="' + esc(it.id) + '">حفظ</button>' + (it.id ? '<button class="btn danger" data-a="delContent" data-id="' + esc(it.id) + '">حذف</button>' : '') + '<button class="btn ghost" data-a="close">إلغاء</button></div>';
+  } else if (sh.kind === 'lesson') {
+    const l: Lesson = sh.data || { id: '', title: '', teacher: '', prayer: 'maghrib', weekdays: [], dates: [], startDate: '', endDate: '', enabled: true };
+    h = '<h2>' + (l.id ? 'تعديل درس' : 'درس جديد') + '</h2>' +
+      '<label class="f">عنوان الدرس<input id="l_title" type="text" maxlength="120" value="' + esc(l.title) + '"></label>' +
+      '<label class="f">الشيخ (اختياري)<input id="l_teacher" type="text" maxlength="80" value="' + esc(l.teacher) + '"></label>' +
+      '<label class="f">بعد صلاة<select id="l_prayer">' + PRAYER_IDS.map((p) => '<option value="' + p + '"' + (l.prayer === p ? ' selected' : '') + '>' + PRAYER_NAMES_AR[p] + '</option>').join('') + '</select></label>' +
+      '<p class="help">أيام الأسبوع (للدرس المتكرر)</p><div class="two">' + WEEKDAYS_AR.map((d, i) => '<label class="chk"><input type="checkbox" class="l_wd" value="' + i + '"' + (l.weekdays.includes(i) ? ' checked' : '') + '>' + d + '</label>').join('') + '</div>' +
+      '<label class="f">أو في تواريخ محددة <span class="h">اختر تاريخًا واضغط إضافة</span><input id="l_date" type="date"></label><div class="btns"><button class="btn ghost small" data-a="lessonAddDate">إضافة التاريخ</button></div>' +
+      '<div id="l_dates" class="help">' + esc(l.dates.join('، ')) + '</div>' +
+      '<details><summary class="f">فترة الدروس (اختياري)</summary><div class="two"><label class="f">من<input id="l_start" type="date" value="' + esc(l.startDate) + '"></label><label class="f">إلى<input id="l_end" type="date" value="' + esc(l.endDate) + '"></label></div></details>' +
+      '<label class="chk"><input id="l_on" type="checkbox"' + (l.enabled ? ' checked' : '') + '>يظهر على الشاشة</label>' +
+      '<div class="btns"><button class="btn primary" data-a="saveLesson" data-id="' + esc(l.id) + '">حفظ</button>' + (l.id ? '<button class="btn danger" data-a="delLesson" data-id="' + esc(l.id) + '">حذف</button>' : '') + '<button class="btn ghost" data-a="close">إلغاء</button></div>';
   } else if (sh.kind === 'viewContent') {
     const it = allContent(c).find((x) => x.id === sh.data);
     if (!it) { h = '<h2>النص غير موجود</h2><button class="btn ghost" data-a="close">إغلاق</button>'; }
@@ -632,7 +671,7 @@ function renderSheet(): string {
         '<div class="card"><p class="amiri full-text">' + esc(it.text) + '</p>' +
         '<p class="help">' + esc(it.source) + (it.grading ? ' · ' + esc(it.grading) : '') + (it.repeat && it.repeat > 1 ? ' · يُقال ' + digits(it.repeat, N()) + ' مرات' : '') + '</p></div>' +
         (it.explanation ? '<div class="card"><h2>الفائدة</h2><p>' + esc(it.explanation) + '</p><p class="help">' + esc(it.explanationSource || '') + '</p></div>' : '') +
-        taf.map((t) => '<div class="card"><h2>الفائدة (تفسير السعدي)</h2><p>' + esc(t.text) + '</p><p class="help">' + esc(t.source) + '</p></div>').join('') +
+        taf.map((t) => '<div class="card"><h2>' + esc(TAFSIR_NAMES_AR[(t.book || 'sadi') as 'sadi'] || 'التفسير') + '</h2><p>' + esc(t.text) + '</p><p class="help">' + esc(t.source) + '</p></div>').join('') +
         (it.note ? '<p class="help">' + esc(it.note) + '</p>' : '') +
         '<div class="btns"><button class="btn ' + (on ? 'ghost' : 'primary') + '" data-a="toggleContent" data-id="' + esc(it.id) + '" data-show="' + (on ? '0' : '1') + '">' + (on ? 'إخفاء من الشاشة' : 'إظهار على الشاشة') + '</button>' +
         '<button class="btn ghost" data-a="pinContent" data-id="' + esc(it.id) + '" data-pin="' + (it.pinned ? '0' : '1') + '">' + (it.pinned ? 'إلغاء التثبيت' : 'تثبيت') + '</button>' +
@@ -667,6 +706,7 @@ function renderSheet(): string {
 }
 
 let pendingConfirm: (() => void) | null = null;
+let lessonDates: string[] = [];
 function confirmThen(title: string, text: string, yes: string, fn: () => void) {
   pendingConfirm = fn;
   S.sheet = { kind: 'confirm', data: { title, text, yes } };
@@ -707,6 +747,36 @@ async function action(a: string, el: HTMLElement) {
     }
     case 'newAnn': S.tab = 'ann'; S.sheet = { kind: 'ann' }; render(); return;
     case 'editAnn': S.sheet = { kind: 'ann', data: c.announcements.find((x) => x.id === id) }; render(); return;
+    case 'newLesson': lessonDates = []; S.sheet = { kind: 'lesson' }; render(); return;
+    case 'editLesson': { const l = c!.lessons.find((x) => x.id === id); lessonDates = l ? l.dates.slice() : []; S.sheet = { kind: 'lesson', data: l }; render(); return; }
+    case 'lessonAddDate': {
+      const d = val('l_date');
+      if (!d) { toast('اختر التاريخ أولًا', true); return; }
+      if (!lessonDates.includes(d)) lessonDates.push(d);
+      lessonDates.sort();
+      const el2 = document.getElementById('l_dates'); if (el2) el2.textContent = lessonDates.join('، ');
+      return;
+    }
+    case 'saveLesson': {
+      const wd = Array.prototype.slice.call(document.querySelectorAll('.l_wd:checked')).map((e: HTMLInputElement) => Number(e.value));
+      const item: Lesson = { id: id || uid(), title: val('l_title').trim(), teacher: val('l_teacher').trim(), prayer: val('l_prayer') as PrayerId, weekdays: wd, dates: lessonDates.slice(), startDate: val('l_start'), endDate: val('l_end'), enabled: checked('l_on') };
+      if (!item.title) { markField('l_title', true); toast('اكتب عنوان الدرس', true); return; }
+      if (!wd.length && !item.dates.length) { toast('اختر أيام الدرس أو أضف تاريخه', true); return; }
+      await op({ op: 'lesson.upsert', item }, 'حُفظ الدرس');
+      return;
+    }
+    case 'delLesson': confirmThen('حذف الدرس؟', 'لا يمكن التراجع.', 'حذف', () => { void op({ op: 'lesson.delete', id }, 'حُذف'); }); return;
+    case 'twFillJuz':
+      document.querySelectorAll('.tw_r').forEach((e, i) => { const inp = e as HTMLInputElement; if (!inp.value.trim()) inp.value = 'الجزء ' + digits(i + 1, N()); });
+      toast('عُبّئت الليالي الفارغة، اضغط حفظ التراويح');
+      return;
+    case 'saveTarawih': {
+      const r = Array.prototype.slice.call(document.querySelectorAll('.tw_r')) as HTMLInputElement[];
+      const im = Array.prototype.slice.call(document.querySelectorAll('.tw_i')) as HTMLInputElement[];
+      const nights = r.map((x, i) => ({ reading: x.value.trim(), imam: (im[i] ? im[i]!.value : '').trim() }));
+      await op({ op: 'tarawih', tarawih: { enabled: checked('tw_on'), imam: val('tw_imam').trim(), nights } }, 'حُفظت التراويح');
+      return;
+    }
     case 'saveAnn': {
       const old = c.announcements.find((x) => x.id === id);
       const item: Announcement = { id: id || uid(), title: val('a_title').trim(), text: val('a_text').trim(), startDate: val('a_start'), endDate: val('a_end'), enabled: checked('a_on'), createdAt: old ? old.createdAt : 0 };
@@ -747,7 +817,7 @@ async function action(a: string, el: HTMLElement) {
     case 'pinContent': await op({ op: 'content.pin', id, pinned: el.getAttribute('data-pin') === '1' }, el.getAttribute('data-pin') === '1' ? 'ثُبّت' : 'أُلغي التثبيت'); return;
     case 'savePrefs': {
       const on = Array.prototype.slice.call(document.querySelectorAll('.sp_cat:checked')).map((e: HTMLInputElement) => e.value);
-      await op({ op: 'contentPrefs', prefs: { auto: checked('sp_auto'), categoriesOff: CONTENT_CATEGORIES.filter((k) => !on.includes(k)), morningMinutesAfterSunrise: intVal('sp_morning'), suhoorMinutes: intVal('sp_suhoor') } }, 'حُفظت الجدولة');
+      await op({ op: 'contentPrefs', prefs: { auto: checked('sp_auto'), categoriesOff: CONTENT_CATEGORIES.filter((k) => !on.includes(k)), morningMinutesAfterSunrise: intVal('sp_morning'), suhoorMinutes: intVal('sp_suhoor'), rotation: val('sp_rot') as 'continuous', perPeriod: intVal('sp_per'), tafsir: val('sp_taf') as 'auto', hadithExplanations: checked('sp_hex') } }, 'حُفظت الجدولة');
       return;
     }
     case 'delContent': confirmThen('حذف النص؟', 'لا يمكن التراجع.', 'حذف', () => { void op({ op: 'content.delete', id }, 'حُذف'); }); return;
@@ -827,6 +897,16 @@ async function action(a: string, el: HTMLElement) {
       } catch (e) { toast((e as Error).message === 'wrong pin' ? 'الرمز الحالي غير صحيح' : (e as Error).message, true); }
       return;
     }
+    case 'backup': {
+      const blob = new Blob([JSON.stringify(backupConfig(c!), null, 1)], { type: 'application/json' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'thekr-backup-' + todayIso() + '.json';
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+      toast('حُفظت النسخة في التنزيلات (الملفات)');
+      return;
+    }
     case 'logout':
       confirmThen('تسجيل الخروج؟', 'ستحتاج الرمز السري للدخول مرة أخرى.', 'خروج', async () => {
         try { await call('/api/logout', {}); } catch (e) { /* ignore */ }
@@ -848,6 +928,20 @@ document.addEventListener('click', (e) => {
   if ((btn as HTMLButtonElement).disabled) return;
   void action(a, btn);
 });
+document.addEventListener('change', (e) => {
+  const t = e.target as HTMLInputElement;
+  if (t.id !== 'restoreFile' || !t.files || !t.files[0]) return;
+  const f = t.files[0];
+  const r = new FileReader();
+  r.onload = () => {
+    let data: unknown;
+    try { data = JSON.parse(String(r.result)); } catch (x) { toast('الملف غير صالح', true); return; }
+    confirmThen('استعادة النسخة؟', 'ستحل محل كل الإعدادات والإعلانات والنصوص الحالية على الشاشة. الرمز السري لا يتغير.', 'استعادة', () => { void op({ op: 'restore', backup: data }, 'استُعيدت النسخة'); });
+  };
+  r.readAsText(f);
+  t.value = '';
+});
+
 // Search filters rows in place (no re-render, so the keyboard stays open).
 document.addEventListener('input', (e) => {
   const t = e.target as HTMLInputElement;

@@ -45,7 +45,7 @@ aside { width: 560px; flex-shrink: 0; display: flex; flex-direction: column; ali
 .note.warn .note-t { font-size: 23px; }
 
 main { flex: 1; min-width: 0; background: var(--panel); border: 1px solid var(--line); border-radius: 30px; padding: 40px 48px 32px; display: flex; flex-direction: column; }
-.main-inner { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 28px; transition: opacity .6s; }
+.main-inner { flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; gap: 28px; transition: opacity .6s; }
 .main-inner.fade { opacity: 0; }
 .chip-row { display: flex; align-items: center; gap: 16px; }
 .chip { background: var(--accent); color: var(--on-accent); font-size: 30px; font-weight: 600; padding: 8px 28px; border-radius: 14px; }
@@ -146,3 +146,4 @@ main { flex: 1; min-width: 0; background: var(--panel); border: 1px solid var(--
 .center-stack.has-note .adhan-note { margin-top: 12px; padding: 12px 22px; }
 .center-stack.has-note .adhan-note-t { font-size: 27px; line-height: 1.6; }
 .center-stack.has-note .approved-src { font-size: 19px; }
+.lesson-note { margin-top: 10px; font-size: 28px; color: var(--accent); }

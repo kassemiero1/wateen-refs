@@ -26,7 +26,7 @@ export interface ServiceOptions {
   /** Folder with phone.html, phone.js, fonts/. */
   publicDir: string;
   /** File for the backup copy; null disables it. */
-  backupFile: string | null;
+  backupFile: string | string[] | null;
   /** Fixed app key (tests and desktop preview); random otherwise. */
   appKey?: string;
   log?: (line: string) => void;
@@ -58,28 +58,33 @@ export function createThekrService(opts: ServiceOptions) {
   const now = () => Date.now() + (state.config.system.clockOffsetMs || 0);
 
   /* ---------- backup file ---------- */
+  // Several places, best effort: the app's own folder may be replaced on update,
+  // so a copy also goes outside it where the TV allows.
+  const backupFiles = !opts.backupFile ? [] : Array.isArray(opts.backupFile) ? opts.backupFile : [opts.backupFile];
   function loadBackup() {
-    if (!opts.backupFile) return;
-    try {
-      const raw = JSON.parse(fs.readFileSync(opts.backupFile, 'utf8'));
-      const c = upgradeConfig(raw);
-      if (validateConfig(c).length === 0 && c.rev > state.config.rev) {
-        state.config = c;
-        log('loaded backup rev ' + c.rev);
-      }
-    } catch (e) { /* no backup yet */ }
+    for (const file of backupFiles) {
+      try {
+        const c = upgradeConfig(JSON.parse(fs.readFileSync(file, 'utf8')));
+        if (validateConfig(c).length === 0 && c.rev > state.config.rev) {
+          state.config = c;
+          log('loaded backup rev ' + c.rev + ' from ' + file);
+        }
+      } catch (e) { /* no backup there */ }
+    }
   }
   function saveBackup() {
-    if (!opts.backupFile) return;
-    const file = opts.backupFile;
-    try {
-      fs.mkdirSync(path.dirname(file), { recursive: true });
-      fs.writeFileSync(file + '.tmp', JSON.stringify(state.config));
-      fs.renameSync(file + '.tmp', file);
-      state.backup = { ok: true, error: null, at: Date.now() };
-    } catch (e) {
-      state.backup = { ok: false, error: String((e as Error).message || e), at: Date.now() };
+    if (!backupFiles.length) return;
+    const okAt: string[] = [];
+    let err: string | null = null;
+    for (const file of backupFiles) {
+      try {
+        fs.mkdirSync(path.dirname(file), { recursive: true });
+        fs.writeFileSync(file + '.tmp', JSON.stringify(state.config));
+        fs.renameSync(file + '.tmp', file);
+        okAt.push(file);
+      } catch (e) { err = String((e as Error).message || e); }
     }
+    state.backup = { ok: okAt.length > 0, error: okAt.length ? null : err, at: Date.now(), files: okAt } as any;
   }
   loadBackup();
 

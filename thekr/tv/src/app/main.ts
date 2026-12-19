@@ -240,8 +240,20 @@ function setHtml(id: string, key: string, html: string, fade = false) {
   const el = $(id);
   if (fade && !first) {
     el.classList.add('fade');
-    setTimeout(() => { el.innerHTML = html; el.classList.remove('fade'); }, 350);
-  } else el.innerHTML = html;
+    setTimeout(() => { el.innerHTML = html; fitText(el); el.classList.remove('fade'); }, 350);
+  } else { el.innerHTML = html; fitText(el); }
+}
+
+/** Shrinks long religious texts step by step until the centre panel no longer overflows. */
+function fitText(box: HTMLElement) {
+  const texts = Array.prototype.slice.call(box.querySelectorAll('.approved-text, .fawaid-t, .adhan-note-t')) as HTMLElement[];
+  if (!texts.length) return;
+  for (let i = 0; i < 14 && box.scrollHeight > box.clientHeight + 2; i++) {
+    for (const t of texts) {
+      const cur = parseFloat(getComputedStyle(t).fontSize) || 40;
+      if (cur > 22) t.style.fontSize = Math.round(cur * 0.9) + 'px';
+    }
+  }
 }
 
 function render() {

@@ -58,6 +58,7 @@ export function importLibrary(raw: unknown): ImportResult {
       if (typeof x.for_id !== 'string' || !x.for_id) return bad('tafsir without for_id');
       it.forId = x.for_id;
     }
+    if (x.source && typeof x.source.book === 'string' && x.source.book) it.book = x.source.book;
     if (x.repeat) it.repeat = x.repeat;
     if (months.length) it.months = months;
     if (occasions.length) it.occasions = occasions;

@@ -11,7 +11,7 @@ const service = new Service(SERVICE_ID);
 const dev = process.env.THEKR_DEV === '1';
 const thekr = createThekrService({
   publicDir: path.join(__dirname, 'public'),
-  backupFile: process.env.THEKR_BACKUP || path.join(__dirname, 'data', 'config.json'),
+  backupFile: process.env.THEKR_BACKUP || ['/media/developer/temp/thekr/config.json', path.join(__dirname, 'data', 'config.json')],
   appKey: dev ? 'dev' : undefined,
 });
 

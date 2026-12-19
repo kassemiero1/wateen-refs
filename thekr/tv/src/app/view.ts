@@ -2,7 +2,7 @@
 // strings, so the same code runs in tests and on the TV.
 
 import {
-  activeAnnouncements, allContent, buildDaySchedule, computeState, adhanTexts, contentGroups, devModeStatus, linkedTafsir, displayableContent,
+  activeAnnouncements, allContent, buildDaySchedule, computeState, adhanTexts, contentGroups, lessonsOn, tarawihTonight, devModeStatus, linkedTafsir, displayableContent,
   lastThirdOfNight, pickContent, postPrayerAdhkar, CATEGORY_NAMES_AR, OCCASION_NAMES_AR, PRAYER_NAMES_AR, themeFor, DAY,
   type ContentItem, type DisplayState, type PrayerId, type ThekrConfig, type ThemeId,
 } from '../../../core/src/index.js';
@@ -73,7 +73,8 @@ function sourceLine(it: ContentItem): string {
 }
 
 /** One text with its title, narrator, source, grade, repeat count and optional explanation. */
-function contentCard(it: ContentItem, label: string, n: ThekrConfig['display']['numerals'], extra = '', tafsir: ContentItem[] = []) {
+function contentCard(it: ContentItem, label: string, n: ThekrConfig['display']['numerals'], extra = '', tafsir: ContentItem[] = [], hide: { hadithExpl: boolean } = { hadithExpl: true }) {
+  if (it.kind === 'hadith' && !hide.hadithExpl) it = { ...it, explanation: undefined, explanationSource: undefined };
   if (!(it.explanation && it.explanationSource) && tafsir.length) {
     const t = tafsir[0]!;
     it = { ...it, explanation: t.text, explanationSource: t.source };
@@ -141,6 +142,29 @@ function normalCards(inp: ViewInput, st: DisplayState): Card[] {
     cards.push({ key: 'friday', html: fridayHtml(inp, st, false) });
   }
 
+  const tw = tarawihTonight(c, today.epochDay);
+  if (tw && now >= today.prayers.dhuhr.adhan && now < today.prayers.isha.iqama + 2 * 3600000) {
+    cards.push({
+      key: 'tarawih:' + tw.night + ':' + tw.reading + ':' + tw.imam,
+      html: chip('صلاة التراويح', 'الليلة ' + digits(tw.night, n) + ' من رمضان') +
+        '<div class="center-stack ann">' +
+        (tw.reading ? '<div class="lead">القراءة الليلة</div><div class="ann-title">' + esc(nd(tw.reading, n)) + '</div>' : '') +
+        (tw.imam ? '<div class="ann-text">يؤم المصلين: ' + esc(tw.imam) + '</div>' : '') +
+        '<div class="sub-lead">بعد صلاة العشاء · الإقامة ' + t(today.prayers.isha.iqama) + '</div></div>',
+    });
+  }
+
+  for (const l of lessonsOn(c.lessons, today.epochDay)) {
+    const slot = today.prayers[l.prayer];
+    if (now >= slot.iqama + 90 * 60000) continue;
+    cards.push({
+      key: 'lesson:' + l.id + ':' + l.title + ':' + l.teacher,
+      html: chip('درس اليوم', '') + '<div class="center-stack ann"><div class="ann-title">' + esc(l.title) + '</div>' +
+        (l.teacher ? '<div class="ann-text">' + esc(l.teacher) + '</div>' : '') +
+        '<div class="sub-lead">بعد صلاة ' + esc(PRAYER_NAMES_AR[l.prayer]) + ' · الإقامة ' + t(slot.iqama) + '</div></div>',
+    });
+  }
+
   for (const a of activeAnnouncements(c.announcements, today.date)) {
     cards.push({
       key: 'ann:' + a.id,
@@ -153,7 +177,7 @@ function normalCards(inp: ViewInput, st: DisplayState): Card[] {
     cards.push({
       key: 'pending',
       html: chip('آيات وأحاديث وأذكار', PLACEHOLDER_NOTE) +
-        pendingSlot('مساحة النصوص الشرعية', 'تظهر هنا الآيات والأحاديث والأذكار مع مصادرها. أضفها أو فعّلها من لوحة الجوال: المحتوى.'),
+        pendingSlot('مساحة النصوص الشرعية', 'تظهر هنا الآيات والأحاديث والأذكار مع مصادرها. أضفها أو فعّلها من لوحة الجوال: المكتبة.'),
     });
   }
 
@@ -241,11 +265,13 @@ function mainFor(inp: ViewInput, st: DisplayState): { key: string; html: string 
   if (st.mode === 'adhkar') {
     const items = postPrayerAdhkar(allContent(c), st.prayer, { hijriMonth: st.hijri.month, today: st.today.date, categoriesOff: c.contentPrefs.categoriesOff });
     if (!items.length) {
-      return { key: 'adhkar:pending', html: chip('أذكار بعد الصلاة', PLACEHOLDER_NOTE) + pendingSlot('أذكار بعد الصلاة', 'تظهر هنا الأذكار واحدًا تلو الآخر مع مصادرها. أضفها من لوحة الجوال: المحتوى.') };
+      return { key: 'adhkar:pending', html: chip('أذكار بعد الصلاة', PLACEHOLDER_NOTE) + pendingSlot('أذكار بعد الصلاة', 'تظهر هنا الأذكار واحدًا تلو الآخر مع مصادرها. أضفها من لوحة الجوال: المكتبة.') };
     }
     const page = Math.floor(now / Math.max(8000, rotateMs / 2)) % items.length;
     const it = items[page]!;
-    return { key: 'adhkar:' + it.id + ':' + page, html: contentCard(it, 'أذكار بعد الصلاة', n, dots(items.length, page)) };
+    const les = st.prayer ? lessonsOn(c.lessons, st.today.epochDay).filter((l) => l.prayer === st.prayer) : [];
+    const lesNote = les.length ? '<div class="lesson-note">بعد الأذكار: ' + esc(les.map((l) => l.title + (l.teacher ? ' (' + l.teacher + ')' : '')).join('، ')) + '</div>' : '';
+    return { key: 'adhkar:' + it.id + ':' + page + ':' + les.length, html: contentCard(it, 'أذكار بعد الصلاة', n, dots(items.length, page) + lesNote) };
   }
 
   // Normal mode
@@ -259,7 +285,7 @@ function mainFor(inp: ViewInput, st: DisplayState): { key: string; html: string 
   const groups = contentGroups(allContent(c), pickCtx(inp, st));
   if (groups.length && (k % 2 === 0 || !cards.length)) {
     const pick = pickContent(groups, cards.length ? k / 2 : k)!;
-    return { key: 't:' + pick.item.id + ':' + pick.item.text.length + ':' + k, html: contentCard(pick.item, cardLabel(pick.item, pick.group), n, '', linkedTafsir(allContent(c), pick.item, c.contentPrefs)) };
+    return { key: 't:' + pick.item.id + ':' + pick.item.text.length + ':' + k, html: contentCard(pick.item, cardLabel(pick.item, pick.group), n, '', linkedTafsir(allContent(c), pick.item, c.contentPrefs), { hadithExpl: c.contentPrefs.hadithExplanations }) };
   }
   const ci = groups.length ? Math.floor(k / 2) : k;
   const idx = ((ci % cards.length) + cards.length) % cards.length;

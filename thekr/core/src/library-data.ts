@@ -13,6 +13,7 @@ export const LIBRARY_DATA: ContentItem[] = [
   "narrator": "شداد بن أوس رضي الله عنه",
   "grading": "رواه البخاري",
   "note": "يقال مرة في الصباح ومرة في المساء، كما في لفظ الحديث: «من النهار» و«من الليل».",
+  "book": "bukhari",
   "repeat": 1,
   "occasions": [
    "morning",
@@ -31,6 +32,7 @@ export const LIBRARY_DATA: ContentItem[] = [
   "narrator": "عبد الله بن مسعود رضي الله عنه",
   "grading": "رواه مسلم",
   "note": "في آخر الرواية أن النبي صلى الله عليه وسلم كان يقول ذلك في الصباح أيضا بلفظ: «أصبحنا وأصبح الملك لله».",
+  "book": "muslim",
   "repeat": 1,
   "occasions": [
    "morning",
@@ -48,6 +50,7 @@ export const LIBRARY_DATA: ContentItem[] = [
   "title": "سبحان الله وبحمده مائة مرة",
   "narrator": "أبو هريرة رضي الله عنه",
   "grading": "رواه مسلم",
+  "book": "muslim",
   "repeat": 100,
   "occasions": [
    "morning",
@@ -66,6 +69,7 @@ export const LIBRARY_DATA: ContentItem[] = [
   "narrator": "أبو هريرة رضي الله عنه",
   "grading": "متفق عليه",
   "note": "الحديث في اليوم مطلقا، وفيه: «حرزا من الشيطان يومه ذلك حتى يمسي»، فالأنسب عرضه أول النهار.",
+  "book": "bukhari",
   "repeat": 100,
   "occasions": [
    "morning"
@@ -82,6 +86,7 @@ export const LIBRARY_DATA: ContentItem[] = [
   "title": "أعوذ بكلمات الله التامات من شر ما خلق (مساء)",
   "narrator": "أبو هريرة رضي الله عنه",
   "grading": "رواه مسلم",
+  "book": "muslim",
   "repeat": 1,
   "occasions": [
    "evening"
@@ -98,6 +103,7 @@ export const LIBRARY_DATA: ContentItem[] = [
   "title": "سبحان الله وبحمده عدد خلقه (بعد صلاة الصبح)",
   "narrator": "جويرية بنت الحارث رضي الله عنها",
   "grading": "رواه مسلم",
+  "book": "muslim",
   "repeat": 3,
   "occasions": [
    "after_fajr",
@@ -115,6 +121,7 @@ export const LIBRARY_DATA: ContentItem[] = [
   "title": "الجلوس في المصلى بعد الفجر حتى تطلع الشمس",
   "narrator": "جابر بن سمرة رضي الله عنه",
   "grading": "رواه مسلم",
+  "book": "muslim",
   "occasions": [
    "after_fajr"
   ]
@@ -130,6 +137,7 @@ export const LIBRARY_DATA: ContentItem[] = [
   "title": "فضل صلاتي الفجر والعصر",
   "narrator": "أبو موسى الأشعري رضي الله عنه",
   "grading": "متفق عليه",
+  "book": "bukhari",
   "occasions": [
    "after_fajr",
    "after_asr"
@@ -146,6 +154,7 @@ export const LIBRARY_DATA: ContentItem[] = [
   "title": "الملائكة تشهد صلاتي الفجر والعصر",
   "narrator": "أبو هريرة رضي الله عنه",
   "grading": "متفق عليه",
+  "book": "bukhari",
   "occasions": [
    "after_fajr",
    "after_asr"
@@ -162,6 +171,7 @@ export const LIBRARY_DATA: ContentItem[] = [
   "title": "التحذير من تفويت صلاة العصر",
   "narrator": "عبد الله بن عمر رضي الله عنهما",
   "grading": "متفق عليه",
+  "book": "bukhari",
   "occasions": [
    "after_dhuhr"
   ]
@@ -177,6 +187,7 @@ export const LIBRARY_DATA: ContentItem[] = [
   "title": "الاستغفار ثلاثا واللهم أنت السلام",
   "narrator": "ثوبان رضي الله عنه",
   "grading": "رواه مسلم",
+  "book": "muslim",
   "repeat": 3,
   "occasions": [
    "after_fard"
@@ -193,6 +204,7 @@ export const LIBRARY_DATA: ContentItem[] = [
   "title": "لا إله إلا الله وحده لا شريك له... اللهم لا مانع لما أعطيت",
   "narrator": "المغيرة بن شعبة رضي الله عنه",
   "grading": "متفق عليه",
+  "book": "bukhari",
   "repeat": 1,
   "occasions": [
    "after_fard"
@@ -209,6 +221,7 @@ export const LIBRARY_DATA: ContentItem[] = [
   "title": "لا إله إلا الله ولا نعبد إلا إياه",
   "narrator": "عبد الله بن الزبير رضي الله عنهما",
   "grading": "رواه مسلم",
+  "book": "muslim",
   "repeat": 1,
   "occasions": [
    "after_fard"
@@ -226,6 +239,7 @@ export const LIBRARY_DATA: ContentItem[] = [
   "narrator": "أبو هريرة رضي الله عنه",
   "grading": "رواه مسلم",
   "note": "سبحان الله 33، والحمد لله 33، والله أكبر 33، وتمام المائة: لا إله إلا الله وحده لا شريك له...",
+  "book": "muslim",
   "repeat": 33,
   "occasions": [
    "after_fard"
@@ -242,6 +256,7 @@ export const LIBRARY_DATA: ContentItem[] = [
   "title": "حديث أهل الدثور: التسبيح دبر الصلوات",
   "narrator": "أبو هريرة رضي الله عنه",
   "grading": "متفق عليه",
+  "book": "bukhari",
   "occasions": [
    "after_fard"
   ]
@@ -257,6 +272,7 @@ export const LIBRARY_DATA: ContentItem[] = [
   "title": "النزول الإلهي في الثلث الأخير من الليل",
   "narrator": "أبو هريرة رضي الله عنه",
   "grading": "متفق عليه",
+  "book": "bukhari",
   "occasions": [
    "last_third",
    "night"
@@ -273,6 +289,7 @@ export const LIBRARY_DATA: ContentItem[] = [
   "title": "ساعة الإجابة في الليل",
   "narrator": "جابر بن عبد الله رضي الله عنهما",
   "grading": "رواه مسلم",
+  "book": "muslim",
   "occasions": [
    "last_third",
    "night"
@@ -289,6 +306,7 @@ export const LIBRARY_DATA: ContentItem[] = [
   "title": "أحب الصلاة إلى الله صلاة داود",
   "narrator": "عبد الله بن عمرو بن العاص رضي الله عنهما",
   "grading": "متفق عليه",
+  "book": "bukhari",
   "occasions": [
    "night"
   ]
@@ -304,6 +322,7 @@ export const LIBRARY_DATA: ContentItem[] = [
   "title": "أفضل الصيام بعد رمضان شهر الله المحرم، وأفضل الصلاة بعد الفريضة صلاة الليل",
   "narrator": "أبو هريرة رضي الله عنه",
   "grading": "رواه مسلم",
+  "book": "muslim",
   "months": [
    1
   ],
@@ -322,6 +341,7 @@ export const LIBRARY_DATA: ContentItem[] = [
   "title": "بركة السحور",
   "narrator": "أنس بن مالك رضي الله عنه",
   "grading": "متفق عليه",
+  "book": "bukhari",
   "months": [
    9
   ],
@@ -340,6 +360,7 @@ export const LIBRARY_DATA: ContentItem[] = [
   "title": "اعتكاف النبي صلى الله عليه وسلم في العشر الأواخر",
   "narrator": "عائشة رضي الله عنها",
   "grading": "متفق عليه",
+  "book": "bukhari",
   "months": [
    9
   ],
@@ -359,6 +380,7 @@ export const LIBRARY_DATA: ContentItem[] = [
   "title": "الاعتكاف كل رمضان",
   "narrator": "أبو هريرة رضي الله عنه",
   "grading": "رواه البخاري",
+  "book": "bukhari",
   "months": [
    9
   ],
@@ -378,6 +400,7 @@ export const LIBRARY_DATA: ContentItem[] = [
   "title": "الأشهر الحرم الأربعة",
   "narrator": "أبو بكرة رضي الله عنه",
   "grading": "متفق عليه",
+  "book": "bukhari",
   "months": [
    1,
    7,
@@ -396,6 +419,7 @@ export const LIBRARY_DATA: ContentItem[] = [
   "title": "صيام يوم عاشوراء",
   "narrator": "عبد الله بن عباس رضي الله عنهما",
   "grading": "متفق عليه",
+  "book": "bukhari",
   "months": [
    1
   ]
@@ -412,6 +436,7 @@ export const LIBRARY_DATA: ContentItem[] = [
   "narrator": "أبو قتادة الأنصاري رضي الله عنه",
   "grading": "رواه مسلم",
   "note": "هذا جزء من حديث أطول، منقول بلفظه دون تغيير.",
+  "book": "muslim",
   "months": [
    1,
    12
@@ -428,6 +453,7 @@ export const LIBRARY_DATA: ContentItem[] = [
   "title": "صيام التاسع مع عاشوراء",
   "narrator": "عبد الله بن عباس رضي الله عنهما",
   "grading": "رواه مسلم",
+  "book": "muslim",
   "months": [
    1
   ]
@@ -444,6 +470,7 @@ export const LIBRARY_DATA: ContentItem[] = [
   "narrator": "أبو هريرة رضي الله عنه",
   "grading": "متفق عليه",
   "note": "ينظر أيضا: كتاب التوحيد، باب ما جاء في التطير (في هذه المكتبة).",
+  "book": "bukhari",
   "months": [
    2
   ]
@@ -460,6 +487,7 @@ export const LIBRARY_DATA: ContentItem[] = [
   "narrator": "أبو قتادة الأنصاري رضي الله عنه",
   "grading": "رواه مسلم",
   "note": "هذا جزء من حديث أطول، منقول بلفظه دون تغيير.",
+  "book": "muslim",
   "months": [
    3
   ]
@@ -475,6 +503,7 @@ export const LIBRARY_DATA: ContentItem[] = [
   "title": "لا تطروني كما أطرت النصارى ابن مريم",
   "narrator": "عمر بن الخطاب رضي الله عنه",
   "grading": "رواه البخاري",
+  "book": "bukhari",
   "months": [
    3
   ]
@@ -491,6 +520,7 @@ export const LIBRARY_DATA: ContentItem[] = [
   "narrator": "عثمان بن حكيم الأنصاري عن سعيد بن جبير عن ابن عباس رضي الله عنهما",
   "grading": "رواه مسلم",
   "note": "لم يذكر ابن عباس صوما يخص رجب، وإنما وصف صيام النبي صلى الله عليه وسلم عامة.",
+  "book": "muslim",
   "months": [
    7
   ]
@@ -506,6 +536,7 @@ export const LIBRARY_DATA: ContentItem[] = [
   "title": "عائشة تنفي أن النبي صلى الله عليه وسلم اعتمر في رجب",
   "narrator": "عائشة رضي الله عنها",
   "grading": "متفق عليه",
+  "book": "muslim",
   "months": [
    7
   ]
@@ -521,6 +552,7 @@ export const LIBRARY_DATA: ContentItem[] = [
   "title": "الإكثار من الصيام في شعبان",
   "narrator": "عائشة رضي الله عنها",
   "grading": "متفق عليه",
+  "book": "bukhari",
   "months": [
    8
   ]
@@ -536,6 +568,7 @@ export const LIBRARY_DATA: ContentItem[] = [
   "title": "قضاء رمضان في شعبان",
   "narrator": "عائشة رضي الله عنها",
   "grading": "متفق عليه",
+  "book": "bukhari",
   "months": [
    8
   ]
@@ -551,6 +584,7 @@ export const LIBRARY_DATA: ContentItem[] = [
   "title": "لا يتقدم رمضان بصوم يوم أو يومين",
   "narrator": "أبو هريرة رضي الله عنه",
   "grading": "متفق عليه",
+  "book": "bukhari",
   "months": [
    8
   ]
@@ -566,6 +600,7 @@ export const LIBRARY_DATA: ContentItem[] = [
   "title": "من صام رمضان إيمانا واحتسابا",
   "narrator": "أبو هريرة رضي الله عنه",
   "grading": "متفق عليه",
+  "book": "bukhari",
   "months": [
    9
   ]
@@ -581,6 +616,7 @@ export const LIBRARY_DATA: ContentItem[] = [
   "title": "من قام رمضان إيمانا واحتسابا (التراويح والقيام)",
   "narrator": "أبو هريرة رضي الله عنه",
   "grading": "متفق عليه",
+  "book": "bukhari",
   "months": [
    9
   ],
@@ -599,6 +635,7 @@ export const LIBRARY_DATA: ContentItem[] = [
   "title": "إذا دخل رمضان فتحت أبواب السماء",
   "narrator": "أبو هريرة رضي الله عنه",
   "grading": "متفق عليه",
+  "book": "bukhari",
   "months": [
    9
   ]
@@ -614,6 +651,7 @@ export const LIBRARY_DATA: ContentItem[] = [
   "title": "تحري ليلة القدر في الوتر من العشر الأواخر",
   "narrator": "عائشة رضي الله عنها",
   "grading": "رواه البخاري",
+  "book": "bukhari",
   "months": [
    9
   ],
@@ -633,6 +671,7 @@ export const LIBRARY_DATA: ContentItem[] = [
   "title": "الاجتهاد في العشر الأواخر",
   "narrator": "عائشة رضي الله عنها",
   "grading": "متفق عليه",
+  "book": "bukhari",
   "months": [
    9
   ],
@@ -652,6 +691,7 @@ export const LIBRARY_DATA: ContentItem[] = [
   "title": "تعجيل الفطر",
   "narrator": "سهل بن سعد رضي الله عنه",
   "grading": "متفق عليه",
+  "book": "bukhari",
   "months": [
    9
   ],
@@ -670,6 +710,7 @@ export const LIBRARY_DATA: ContentItem[] = [
   "title": "جود النبي صلى الله عليه وسلم ومدارسة القرآن في رمضان",
   "narrator": "عبد الله بن عباس رضي الله عنهما",
   "grading": "متفق عليه",
+  "book": "bukhari",
   "months": [
    9
   ]
@@ -685,6 +726,7 @@ export const LIBRARY_DATA: ContentItem[] = [
   "title": "زكاة الفطر",
   "narrator": "عبد الله بن عمر رضي الله عنهما",
   "grading": "متفق عليه",
+  "book": "bukhari",
   "months": [
    9
   ]
@@ -700,6 +742,7 @@ export const LIBRARY_DATA: ContentItem[] = [
   "title": "صيام ست من شوال",
   "narrator": "أبو أيوب الأنصاري رضي الله عنه",
   "grading": "رواه مسلم",
+  "book": "muslim",
   "months": [
    10
   ]
@@ -715,6 +758,7 @@ export const LIBRARY_DATA: ContentItem[] = [
   "title": "الأكل قبل الخروج لصلاة عيد الفطر",
   "narrator": "أنس بن مالك رضي الله عنه",
   "grading": "رواه البخاري",
+  "book": "bukhari",
   "months": [
    10
   ]
@@ -730,6 +774,7 @@ export const LIBRARY_DATA: ContentItem[] = [
   "title": "عمر النبي صلى الله عليه وسلم كلها في ذي القعدة إلا التي مع حجته",
   "narrator": "أنس بن مالك رضي الله عنه",
   "grading": "متفق عليه",
+  "book": "muslim",
   "months": [
    11
   ]
@@ -746,6 +791,7 @@ export const LIBRARY_DATA: ContentItem[] = [
   "narrator": "عبد الله بن عباس رضي الله عنهما",
   "grading": "رواه البخاري",
   "note": "بوب له البخاري: «باب فضل العمل في أيام التشريق»، وذكر قبله قول ابن عباس: «أيام العشر».",
+  "book": "bukhari",
   "months": [
    12
   ]
@@ -762,6 +808,7 @@ export const LIBRARY_DATA: ContentItem[] = [
   "narrator": "أم سلمة رضي الله عنها",
   "grading": "رواه مسلم",
   "note": "هذا جزء من حديث أطول، منقول بلفظه دون تغيير.",
+  "book": "muslim",
   "months": [
    12
   ]
@@ -777,6 +824,7 @@ export const LIBRARY_DATA: ContentItem[] = [
   "title": "فضل الحج المبرور",
   "narrator": "أبو هريرة رضي الله عنه",
   "grading": "متفق عليه",
+  "book": "bukhari",
   "months": [
    11,
    12
@@ -793,6 +841,7 @@ export const LIBRARY_DATA: ContentItem[] = [
   "title": "العمرة إلى العمرة والحج المبرور",
   "narrator": "أبو هريرة رضي الله عنه",
   "grading": "متفق عليه",
+  "book": "bukhari",
   "months": [
    11,
    12
@@ -810,6 +859,7 @@ export const LIBRARY_DATA: ContentItem[] = [
   "narrator": "نبيشة الهذلي رضي الله عنه",
   "grading": "رواه مسلم",
   "note": "في رواية أخرى عند مسلم بالرقم نفسه زيادة: «وذكر لله».",
+  "book": "muslim",
   "months": [
    12
   ]
@@ -825,7 +875,8 @@ export const LIBRARY_DATA: ContentItem[] = [
   "title": "صيام ثلاثة أيام من كل شهر وركعتا الضحى والوتر",
   "narrator": "أبو هريرة رضي الله عنه",
   "grading": "متفق عليه",
-  "note": "يصلح عرضه في كل شهر، وخاصة الأشهر التي لم يثبت فيها فضل خاص (ربيع الآخر، جمادى الأولى، جمادى الآخرة)."
+  "note": "يصلح عرضه في كل شهر، وخاصة الأشهر التي لم يثبت فيها فضل خاص (ربيع الآخر، جمادى الأولى، جمادى الآخرة).",
+  "book": "bukhari"
  },
  {
   "id": "bukhari-887",
@@ -837,7 +888,8 @@ export const LIBRARY_DATA: ContentItem[] = [
   "category": "sunnah",
   "title": "السواك عند كل صلاة",
   "narrator": "أبو هريرة رضي الله عنه",
-  "grading": "متفق عليه"
+  "grading": "متفق عليه",
+  "book": "bukhari"
  },
  {
   "id": "bukhari-444",
@@ -849,7 +901,8 @@ export const LIBRARY_DATA: ContentItem[] = [
   "category": "sunnah",
   "title": "تحية المسجد",
   "narrator": "أبو قتادة رضي الله عنه",
-  "grading": "متفق عليه"
+  "grading": "متفق عليه",
+  "book": "bukhari"
  },
  {
   "id": "bukhari-247",
@@ -862,6 +915,7 @@ export const LIBRARY_DATA: ContentItem[] = [
   "title": "الوضوء قبل النوم والنوم على الشق الأيمن ودعاؤه",
   "narrator": "البراء بن عازب رضي الله عنه",
   "grading": "متفق عليه",
+  "book": "bukhari",
   "occasions": [
    "night"
   ]
@@ -878,6 +932,7 @@ export const LIBRARY_DATA: ContentItem[] = [
   "narrator": "عبد الله بن مغفل المزني رضي الله عنه",
   "grading": "رواه البخاري",
   "note": "في الحديث نفسه: «لمن شاء»، فهي مستحبة غير لازمة.",
+  "book": "bukhari",
   "occasions": [
    "after_maghrib"
   ]
@@ -892,7 +947,8 @@ export const LIBRARY_DATA: ContentItem[] = [
   "category": "sunnah",
   "title": "السنن الرواتب اثنتا عشرة ركعة",
   "narrator": "أم حبيبة رضي الله عنها",
-  "grading": "رواه مسلم"
+  "grading": "رواه مسلم",
+  "book": "muslim"
  },
  {
   "id": "muslim-768",
@@ -905,6 +961,7 @@ export const LIBRARY_DATA: ContentItem[] = [
   "title": "افتتاح قيام الليل بركعتين خفيفتين",
   "narrator": "أبو هريرة رضي الله عنه",
   "grading": "رواه مسلم",
+  "book": "muslim",
   "occasions": [
    "night"
   ]
@@ -919,7 +976,8 @@ export const LIBRARY_DATA: ContentItem[] = [
   "category": "sunnah",
   "title": "أخذ اللقمة الساقطة ولعق الأصابع",
   "narrator": "جابر بن عبد الله رضي الله عنهما",
-  "grading": "رواه مسلم"
+  "grading": "رواه مسلم",
+  "book": "muslim"
  },
  {
   "id": "muslim-2018",
@@ -931,7 +989,8 @@ export const LIBRARY_DATA: ContentItem[] = [
   "category": "sunnah",
   "title": "ذكر الله عند دخول البيت وعند الطعام",
   "narrator": "جابر بن عبد الله رضي الله عنهما",
-  "grading": "رواه مسلم"
+  "grading": "رواه مسلم",
+  "book": "muslim"
  },
  {
   "id": "muslim-2568",
@@ -944,7 +1003,8 @@ export const LIBRARY_DATA: ContentItem[] = [
   "title": "فضل عيادة المريض",
   "narrator": "ثوبان رضي الله عنه",
   "grading": "رواه مسلم",
-  "note": "وفي رواية لمسلم بالرقم نفسه: «قيل يا رسول الله وما خرفة الجنة؟ قال: جناها»."
+  "note": "وفي رواية لمسلم بالرقم نفسه: «قيل يا رسول الله وما خرفة الجنة؟ قال: جناها».",
+  "book": "muslim"
  },
  {
   "id": "bukhari-891",
@@ -957,6 +1017,7 @@ export const LIBRARY_DATA: ContentItem[] = [
   "title": "قراءة السجدة والإنسان في فجر الجمعة",
   "narrator": "أبو هريرة رضي الله عنه",
   "grading": "متفق عليه",
+  "book": "bukhari",
   "occasions": [
    "friday"
   ]
@@ -972,6 +1033,7 @@ export const LIBRARY_DATA: ContentItem[] = [
   "title": "الاغتسال والتبكير إلى الجمعة",
   "narrator": "أبو هريرة رضي الله عنه",
   "grading": "متفق عليه",
+  "book": "bukhari",
   "occasions": [
    "friday"
   ]
@@ -986,7 +1048,8 @@ export const LIBRARY_DATA: ContentItem[] = [
   "category": "sunnah",
   "title": "التسمية والأكل باليمين ومما يليك",
   "narrator": "عمر بن أبي سلمة رضي الله عنهما",
-  "grading": "متفق عليه"
+  "grading": "متفق عليه",
+  "book": "bukhari"
  },
  {
   "id": "muslim-384",
@@ -999,6 +1062,7 @@ export const LIBRARY_DATA: ContentItem[] = [
   "title": "متابعة المؤذن والصلاة على النبي وسؤال الوسيلة",
   "narrator": "عبد الله بن عمرو بن العاص رضي الله عنهما",
   "grading": "رواه مسلم",
+  "book": "muslim",
   "occasions": [
    "adhan"
   ]
@@ -1013,7 +1077,8 @@ export const LIBRARY_DATA: ContentItem[] = [
   "category": "sunnah",
   "title": "الحمد عند العطاس وتشميت العاطس",
   "narrator": "أبو هريرة رضي الله عنه",
-  "grading": "رواه البخاري"
+  "grading": "رواه البخاري",
+  "book": "bukhari"
  },
  {
   "id": "athar-ibnumar",
@@ -1025,7 +1090,8 @@ export const LIBRARY_DATA: ContentItem[] = [
   "category": "athar",
   "title": "إذا أمسيت فلا تنتظر الصباح",
   "narrator": "عبد الله بن عمر رضي الله عنهما",
-  "grading": "أثر موقوف رواه البخاري مسندا"
+  "grading": "أثر موقوف رواه البخاري مسندا",
+  "book": "bukhari"
  },
  {
   "id": "athar-ali",
@@ -1037,7 +1103,8 @@ export const LIBRARY_DATA: ContentItem[] = [
   "category": "athar",
   "title": "ارتحلت الدنيا مدبرة وارتحلت الآخرة مقبلة",
   "narrator": "علي بن أبي طالب رضي الله عنه",
-  "grading": "أثر ذكره البخاري معلقا بصيغة الجزم"
+  "grading": "أثر ذكره البخاري معلقا بصيغة الجزم",
+  "book": "bukhari"
  },
  {
   "id": "athar-takbir-ten",
@@ -1050,6 +1117,7 @@ export const LIBRARY_DATA: ContentItem[] = [
   "title": "التكبير في أيام العشر",
   "narrator": "عبد الله بن عمر وأبو هريرة رضي الله عنهم",
   "grading": "أثر ذكره البخاري معلقا بصيغة الجزم",
+  "book": "bukhari",
   "months": [
    12
   ]
@@ -1065,6 +1133,7 @@ export const LIBRARY_DATA: ContentItem[] = [
   "title": "الأيام المعلومات والأيام المعدودات",
   "narrator": "عبد الله بن عباس رضي الله عنهما",
   "grading": "أثر ذكره البخاري معلقا بصيغة الجزم",
+  "book": "bukhari",
   "months": [
    12
   ]
@@ -1079,7 +1148,8 @@ export const LIBRARY_DATA: ContentItem[] = [
   "category": "athar",
   "title": "اجلس بنا نؤمن ساعة",
   "narrator": "معاذ بن جبل رضي الله عنه",
-  "grading": "أثر ذكره البخاري معلقا بصيغة الجزم"
+  "grading": "أثر ذكره البخاري معلقا بصيغة الجزم",
+  "book": "bukhari"
  },
  {
   "id": "athar-ibnmasud-yaqin",
@@ -1091,7 +1161,8 @@ export const LIBRARY_DATA: ContentItem[] = [
   "category": "athar",
   "title": "اليقين الإيمان كله",
   "narrator": "عبد الله بن مسعود رضي الله عنه",
-  "grading": "أثر ذكره البخاري معلقا بصيغة الجزم"
+  "grading": "أثر ذكره البخاري معلقا بصيغة الجزم",
+  "book": "bukhari"
  },
  {
   "id": "athar-ibnumar-taqwa",
@@ -1103,7 +1174,8 @@ export const LIBRARY_DATA: ContentItem[] = [
   "category": "athar",
   "title": "حقيقة التقوى",
   "narrator": "عبد الله بن عمر رضي الله عنهما",
-  "grading": "أثر ذكره البخاري معلقا بصيغة الجزم"
+  "grading": "أثر ذكره البخاري معلقا بصيغة الجزم",
+  "book": "bukhari"
  },
  {
   "id": "athar-ammar",
@@ -1115,7 +1187,8 @@ export const LIBRARY_DATA: ContentItem[] = [
   "category": "athar",
   "title": "ثلاث من جمعهن فقد جمع الإيمان",
   "narrator": "عمار بن ياسر رضي الله عنهما",
-  "grading": "أثر ذكره البخاري معلقا بصيغة الجزم"
+  "grading": "أثر ذكره البخاري معلقا بصيغة الجزم",
+  "book": "bukhari"
  },
  {
   "id": "athar-ibnabimulayka",
@@ -1127,7 +1200,8 @@ export const LIBRARY_DATA: ContentItem[] = [
   "category": "athar",
   "title": "خوف الصحابة على أنفسهم من النفاق",
   "narrator": "ابن أبي مليكة (من التابعين)",
-  "grading": "أثر ذكره البخاري معلقا بصيغة الجزم"
+  "grading": "أثر ذكره البخاري معلقا بصيغة الجزم",
+  "book": "bukhari"
  },
  {
   "id": "athar-umar-abdulaziz",
@@ -1139,7 +1213,8 @@ export const LIBRARY_DATA: ContentItem[] = [
   "category": "athar",
   "title": "إن للإيمان فرائض وشرائع وحدودا وسننا",
   "narrator": "عمر بن عبد العزيز رحمه الله",
-  "grading": "أثر ذكره البخاري معلقا بصيغة الجزم"
+  "grading": "أثر ذكره البخاري معلقا بصيغة الجزم",
+  "book": "bukhari"
  },
  {
   "id": "athar-ibrahim-taymi",
@@ -1151,7 +1226,8 @@ export const LIBRARY_DATA: ContentItem[] = [
   "category": "athar",
   "title": "عرض القول على العمل",
   "narrator": "إبراهيم التيمي رحمه الله (من التابعين)",
-  "grading": "أثر ذكره البخاري معلقا بصيغة الجزم"
+  "grading": "أثر ذكره البخاري معلقا بصيغة الجزم",
+  "book": "bukhari"
  },
  {
   "id": "quran-9-36",
@@ -1162,6 +1238,7 @@ export const LIBRARY_DATA: ContentItem[] = [
   "origin": "builtin",
   "category": "month",
   "title": "إن عدة الشهور عند الله اثنا عشر شهرا",
+  "book": "quran",
   "months": [
    1,
    7,
@@ -1178,6 +1255,7 @@ export const LIBRARY_DATA: ContentItem[] = [
   "origin": "builtin",
   "category": "adhkar",
   "title": "وسبح بحمد ربك قبل طلوع الشمس وقبل الغروب",
+  "book": "quran",
   "occasions": [
    "after_fajr",
    "after_asr"
@@ -1192,6 +1270,7 @@ export const LIBRARY_DATA: ContentItem[] = [
   "origin": "builtin",
   "category": "adhkar",
   "title": "وسبح بحمد ربك قبل طلوع الشمس وقبل غروبها",
+  "book": "quran",
   "occasions": [
    "after_fajr",
    "after_asr"
@@ -1206,6 +1285,7 @@ export const LIBRARY_DATA: ContentItem[] = [
   "origin": "builtin",
   "category": "adhkar",
   "title": "اذكروا الله ذكرا كثيرا وسبحوه بكرة وأصيلا",
+  "book": "quran",
   "occasions": [
    "morning",
    "evening",
@@ -1222,6 +1302,7 @@ export const LIBRARY_DATA: ContentItem[] = [
   "origin": "builtin",
   "category": "prayer",
   "title": "حافظوا على الصلوات والصلاة الوسطى",
+  "book": "quran",
   "occasions": [
    "after_dhuhr"
   ]
@@ -1235,6 +1316,7 @@ export const LIBRARY_DATA: ContentItem[] = [
   "origin": "builtin",
   "category": "month",
   "title": "كتب عليكم الصيام",
+  "book": "quran",
   "months": [
    9
   ]
@@ -1248,6 +1330,7 @@ export const LIBRARY_DATA: ContentItem[] = [
   "origin": "builtin",
   "category": "month",
   "title": "شهر رمضان الذي أنزل فيه القرآن",
+  "book": "quran",
   "months": [
    9
   ]
@@ -1261,6 +1344,7 @@ export const LIBRARY_DATA: ContentItem[] = [
   "origin": "builtin",
   "category": "month",
   "title": "وإذا سألك عبادي عني فإني قريب",
+  "book": "quran",
   "months": [
    9
   ],
@@ -1278,6 +1362,7 @@ export const LIBRARY_DATA: ContentItem[] = [
   "origin": "builtin",
   "category": "month",
   "title": "سورة القدر",
+  "book": "quran",
   "months": [
    9
   ],
@@ -1295,6 +1380,7 @@ export const LIBRARY_DATA: ContentItem[] = [
   "origin": "builtin",
   "category": "month",
   "title": "أحل لكم ليلة الصيام... ولا تباشروهن وأنتم عاكفون في المساجد",
+  "book": "quran",
   "months": [
    9
   ],
@@ -1312,6 +1398,7 @@ export const LIBRARY_DATA: ContentItem[] = [
   "origin": "builtin",
   "category": "night",
   "title": "والمستغفرين بالأسحار",
+  "book": "quran",
   "occasions": [
    "suhoor",
    "last_third"
@@ -1326,6 +1413,7 @@ export const LIBRARY_DATA: ContentItem[] = [
   "origin": "builtin",
   "category": "night",
   "title": "كانوا قليلا من الليل ما يهجعون وبالأسحار هم يستغفرون",
+  "book": "quran",
   "occasions": [
    "suhoor",
    "last_third"
@@ -1340,6 +1428,7 @@ export const LIBRARY_DATA: ContentItem[] = [
   "origin": "builtin",
   "category": "night",
   "title": "ومن الليل فتهجد به نافلة لك",
+  "book": "quran",
   "occasions": [
    "night"
   ]
@@ -1353,6 +1442,7 @@ export const LIBRARY_DATA: ContentItem[] = [
   "origin": "builtin",
   "category": "night",
   "title": "تتجافى جنوبهم عن المضاجع",
+  "book": "quran",
   "occasions": [
    "night"
   ]
@@ -1366,6 +1456,7 @@ export const LIBRARY_DATA: ContentItem[] = [
   "origin": "builtin",
   "category": "night",
   "title": "إن ناشئة الليل هي أشد وطئا وأقوم قيلا",
+  "book": "quran",
   "occasions": [
    "night"
   ]
@@ -1379,6 +1470,7 @@ export const LIBRARY_DATA: ContentItem[] = [
   "origin": "builtin",
   "category": "month",
   "title": "والفجر وليال عشر",
+  "book": "quran",
   "months": [
    12,
    9
@@ -1393,6 +1485,7 @@ export const LIBRARY_DATA: ContentItem[] = [
   "origin": "builtin",
   "category": "month",
   "title": "ويذكروا اسم الله في أيام معلومات",
+  "book": "quran",
   "months": [
    12
   ]
@@ -1406,6 +1499,7 @@ export const LIBRARY_DATA: ContentItem[] = [
   "origin": "builtin",
   "category": "month",
   "title": "واذكروا الله في أيام معدودات",
+  "book": "quran",
   "months": [
    12
   ]
@@ -1419,6 +1513,7 @@ export const LIBRARY_DATA: ContentItem[] = [
   "origin": "builtin",
   "category": "month",
   "title": "الحج أشهر معلومات",
+  "book": "quran",
   "months": [
    10,
    11,
@@ -1433,7 +1528,8 @@ export const LIBRARY_DATA: ContentItem[] = [
   "status": "active",
   "origin": "builtin",
   "category": "sunnah",
-  "title": "لقد كان لكم في رسول الله أسوة حسنة"
+  "title": "لقد كان لكم في رسول الله أسوة حسنة",
+  "book": "quran"
  },
  {
   "id": "quran-112",
@@ -1443,7 +1539,8 @@ export const LIBRARY_DATA: ContentItem[] = [
   "status": "active",
   "origin": "builtin",
   "category": "tawhid",
-  "title": "سورة الإخلاص"
+  "title": "سورة الإخلاص",
+  "book": "quran"
  },
  {
   "id": "quran-51-56",
@@ -1453,7 +1550,8 @@ export const LIBRARY_DATA: ContentItem[] = [
   "status": "active",
   "origin": "builtin",
   "category": "tawhid",
-  "title": "وما خلقت الجن والإنس إلا ليعبدون"
+  "title": "وما خلقت الجن والإنس إلا ليعبدون",
+  "book": "quran"
  },
  {
   "id": "sadi-9-36",
@@ -1466,6 +1564,7 @@ export const LIBRARY_DATA: ContentItem[] = [
   "title": "الأشهر الحرم",
   "note": "مقتطف متصل من تفسير الآية، منقول بلفظه.",
   "forId": "quran-9-36",
+  "book": "sadi",
   "months": [
    1,
    7,
@@ -1483,6 +1582,7 @@ export const LIBRARY_DATA: ContentItem[] = [
   "category": "tafsir",
   "title": "التسبيح أول النهار وآخره",
   "forId": "quran-50-39",
+  "book": "sadi",
   "occasions": [
    "after_fajr",
    "after_asr"
@@ -1498,6 +1598,7 @@ export const LIBRARY_DATA: ContentItem[] = [
   "category": "tafsir",
   "title": "التسبيح في الأوقات الفاضلة",
   "forId": "quran-20-130",
+  "book": "sadi",
   "occasions": [
    "after_fajr",
    "after_asr"
@@ -1513,6 +1614,7 @@ export const LIBRARY_DATA: ContentItem[] = [
   "category": "tafsir",
   "title": "ملازمة أوراد الصباح والمساء وأدبار الصلوات",
   "forId": "quran-33-41",
+  "book": "sadi",
   "occasions": [
    "morning",
    "evening",
@@ -1530,6 +1632,7 @@ export const LIBRARY_DATA: ContentItem[] = [
   "category": "tafsir",
   "title": "بكرة وأصيلا",
   "forId": "quran-33-41",
+  "book": "sadi",
   "occasions": [
    "morning",
    "evening",
@@ -1547,6 +1650,7 @@ export const LIBRARY_DATA: ContentItem[] = [
   "category": "tafsir",
   "title": "الصلاة الوسطى هي العصر",
   "forId": "quran-2-238",
+  "book": "sadi",
   "occasions": [
    "after_dhuhr"
   ]
@@ -1562,6 +1666,7 @@ export const LIBRARY_DATA: ContentItem[] = [
   "title": "حكمة الصيام التقوى",
   "note": "مقتطف متصل من تفسير الآية، منقول بلفظه.",
   "forId": "quran-2-183",
+  "book": "sadi",
   "months": [
    9
   ]
@@ -1577,6 +1682,7 @@ export const LIBRARY_DATA: ContentItem[] = [
   "title": "فضل شهر رمضان",
   "note": "مقتطف متصل من تفسير الآية، منقول بلفظه.",
   "forId": "quran-2-185",
+  "book": "sadi",
   "months": [
    9
   ]
@@ -1592,6 +1698,7 @@ export const LIBRARY_DATA: ContentItem[] = [
   "title": "إكمال العدة والتكبير",
   "note": "مقتطف متصل من تفسير الآية، منقول بلفظه.",
   "forId": "quran-2-185",
+  "book": "sadi",
   "months": [
    9
   ]
@@ -1607,6 +1714,7 @@ export const LIBRARY_DATA: ContentItem[] = [
   "title": "قرب الله من داعيه",
   "note": "مقتطف متصل من تفسير الآية، منقول بلفظه.",
   "forId": "quran-2-186",
+  "book": "sadi",
   "months": [
    9
   ],
@@ -1625,6 +1733,7 @@ export const LIBRARY_DATA: ContentItem[] = [
   "category": "tafsir",
   "title": "ليلة القدر خير من ألف شهر",
   "forId": "quran-97",
+  "book": "sadi",
   "months": [
    9
   ],
@@ -1644,6 +1753,7 @@ export const LIBRARY_DATA: ContentItem[] = [
   "title": "ليلة القدر في العشر الأواخر",
   "note": "مقتطف متصل من تفسير الآية، منقول بلفظه.",
   "forId": "quran-97",
+  "book": "sadi",
   "months": [
    9
   ],
@@ -1663,6 +1773,7 @@ export const LIBRARY_DATA: ContentItem[] = [
   "title": "السحور وتأخيره",
   "note": "مقتطف متصل من تفسير الآية، منقول بلفظه.",
   "forId": "quran-2-187-itikaf",
+  "book": "sadi",
   "months": [
    9
   ],
@@ -1682,6 +1793,7 @@ export const LIBRARY_DATA: ContentItem[] = [
   "title": "الاستغفار بالأسحار",
   "note": "مقتطف متصل من تفسير الآية، منقول بلفظه.",
   "forId": "quran-3-17",
+  "book": "sadi",
   "occasions": [
    "suhoor",
    "last_third"
@@ -1697,6 +1809,7 @@ export const LIBRARY_DATA: ContentItem[] = [
   "category": "tafsir",
   "title": "فضيلة الاستغفار بالأسحار",
   "forId": "quran-51-17",
+  "book": "sadi",
   "occasions": [
    "suhoor",
    "last_third"
@@ -1713,6 +1826,7 @@ export const LIBRARY_DATA: ContentItem[] = [
   "title": "قيام الليل",
   "note": "مقتطف متصل من تفسير الآية، منقول بلفظه.",
   "forId": "quran-32-16",
+  "book": "sadi",
   "occasions": [
    "night"
   ]
@@ -1727,6 +1841,7 @@ export const LIBRARY_DATA: ContentItem[] = [
   "category": "tafsir",
   "title": "حكمة قيام الليل",
   "forId": "quran-73-6",
+  "book": "sadi",
   "occasions": [
    "night"
   ]
@@ -1742,6 +1857,7 @@ export const LIBRARY_DATA: ContentItem[] = [
   "title": "القسم بالفجر والليالي العشر",
   "note": "مقتطف متصل من تفسير الآية، منقول بلفظه.",
   "forId": "quran-89-1",
+  "book": "sadi",
   "months": [
    12,
    9
@@ -1758,6 +1874,7 @@ export const LIBRARY_DATA: ContentItem[] = [
   "title": "الذكر في أيام التشريق",
   "note": "مقتطف متصل من تفسير الآية، منقول بلفظه.",
   "forId": "quran-2-203",
+  "book": "sadi",
   "months": [
    12
   ]
@@ -1772,7 +1889,8 @@ export const LIBRARY_DATA: ContentItem[] = [
   "category": "tafsir",
   "title": "الاقتداء بالنبي صلى الله عليه وسلم",
   "note": "مقتطف متصل من تفسير الآية، منقول بلفظه.",
-  "forId": "quran-33-21"
+  "forId": "quran-33-21",
+  "book": "sadi"
  },
  {
   "id": "sadi-112-1",
@@ -1783,7 +1901,8 @@ export const LIBRARY_DATA: ContentItem[] = [
   "origin": "builtin",
   "category": "tafsir",
   "title": "هو الله أحد",
-  "forId": "quran-112"
+  "forId": "quran-112",
+  "book": "sadi"
  },
  {
   "id": "sadi-51-56",
@@ -1794,7 +1913,8 @@ export const LIBRARY_DATA: ContentItem[] = [
   "origin": "builtin",
   "category": "tafsir",
   "title": "الغاية من الخلق",
-  "forId": "quran-51-56"
+  "forId": "quran-51-56",
+  "book": "sadi"
  },
  {
   "id": "fatawa-rajab-fast",
@@ -1807,6 +1927,7 @@ export const LIBRARY_DATA: ContentItem[] = [
   "title": "صوم رجب بخصوصه",
   "narrator": "شيخ الإسلام ابن تيمية",
   "note": "ذكر ابن تيمية في الموضع نفسه أن من صام بعض رجب وأفطر بعضه لم يكره له ذلك، وأن الصيام المشروع في الأشهر الحرم جميعا غير تخصيص رجب.",
+  "book": "fatawa",
   "months": [
    7
   ]
@@ -1821,6 +1942,7 @@ export const LIBRARY_DATA: ContentItem[] = [
   "category": "fatawa",
   "title": "صلاة الرغائب وصلوات رجب وألفية نصف شعبان",
   "narrator": "شيخ الإسلام ابن تيمية",
+  "book": "fatawa",
   "months": [
    7,
    8
@@ -1837,6 +1959,7 @@ export const LIBRARY_DATA: ContentItem[] = [
   "title": "ليلة النصف من شعبان: قول ابن تيمية",
   "narrator": "شيخ الإسلام ابن تيمية",
   "note": "هذه مسألة خلافية: ابن تيمية يرى أن صلاة الرجل فيها وحده لها سلف، وأن الاجتماع الراتب على صلاة مقدرة فيها بدعة. ومن العلماء من لم يثبت لها فضلا خاصا. يعرضها المسؤول بحسب ما يقرره إمام المسجد.",
+  "book": "fatawa",
   "months": [
    8
   ]
@@ -1851,6 +1974,7 @@ export const LIBRARY_DATA: ContentItem[] = [
   "category": "fatawa",
   "title": "الاجتماع على صلاة مقدرة ليلة النصف",
   "narrator": "شيخ الإسلام ابن تيمية",
+  "book": "fatawa",
   "months": [
    8
   ]
@@ -1865,6 +1989,7 @@ export const LIBRARY_DATA: ContentItem[] = [
   "category": "fatawa",
   "title": "المفاضلة بين عشر ذي الحجة والعشر الأواخر من رمضان",
   "narrator": "شيخ الإسلام ابن تيمية",
+  "book": "fatawa",
   "months": [
    12,
    9
@@ -1881,6 +2006,7 @@ export const LIBRARY_DATA: ContentItem[] = [
   "title": "ما يحدث يوم عاشوراء من الاكتحال والمأتم وغيرهما",
   "narrator": "شيخ الإسلام ابن تيمية",
   "note": "جواب على سؤال عما يفعل يوم عاشوراء من الكحل والاغتسال والحناء وإظهار السرور، ومن المأتم والنياحة.",
+  "book": "fatawa",
   "months": [
    1
   ]
@@ -1896,6 +2022,7 @@ export const LIBRARY_DATA: ContentItem[] = [
   "title": "اتخاذ مواسم غير شرعية (ومنها ليلة المولد وأول جمعة من رجب)",
   "narrator": "شيخ الإسلام ابن تيمية",
   "note": "هذا قول ابن تيمية بلفظه. والاحتفال بالمولد مسألة وقع فيها خلاف بين العلماء المتأخرين؛ يعرضها المسؤول بحسب ما يقرره إمام المسجد.",
+  "book": "fatawa",
   "months": [
    3,
    7
@@ -1910,7 +2037,8 @@ export const LIBRARY_DATA: ContentItem[] = [
   "origin": "builtin",
   "category": "fatawa",
   "title": "معنى البدعة عند ابن تيمية",
-  "narrator": "شيخ الإسلام ابن تيمية"
+  "narrator": "شيخ الإسلام ابن تيمية",
+  "book": "fatawa"
  },
  {
   "id": "tawhid-1",
@@ -1922,7 +2050,8 @@ export const LIBRARY_DATA: ContentItem[] = [
   "category": "tawhid",
   "title": "فضل التوحيد",
   "narrator": "الشيخ محمد بن عبد الوهاب",
-  "note": "أرقام الحواشي الواردة في المطبوع حذفت من النص المعروض."
+  "note": "أرقام الحواشي الواردة في المطبوع حذفت من النص المعروض.",
+  "book": "tawhid"
  },
  {
   "id": "tawhid-3",
@@ -1934,7 +2063,8 @@ export const LIBRARY_DATA: ContentItem[] = [
   "category": "tawhid",
   "title": "الخوف من الشرك",
   "narrator": "الشيخ محمد بن عبد الوهاب",
-  "note": "أرقام الحواشي الواردة في المطبوع حذفت من النص المعروض."
+  "note": "أرقام الحواشي الواردة في المطبوع حذفت من النص المعروض.",
+  "book": "tawhid"
  },
  {
   "id": "tawhid-18",
@@ -1947,6 +2077,7 @@ export const LIBRARY_DATA: ContentItem[] = [
   "title": "الغلو في الصالحين",
   "narrator": "الشيخ محمد بن عبد الوهاب",
   "note": "أرقام الحواشي الواردة في المطبوع حذفت من النص المعروض.",
+  "book": "tawhid",
   "months": [
    3
   ]
@@ -1962,6 +2093,7 @@ export const LIBRARY_DATA: ContentItem[] = [
   "title": "ما جاء في التطير",
   "narrator": "الشيخ محمد بن عبد الوهاب",
   "note": "أرقام الحواشي الواردة في المطبوع حذفت من النص المعروض.",
+  "book": "tawhid",
   "months": [
    2
   ]
@@ -1976,7 +2108,8 @@ export const LIBRARY_DATA: ContentItem[] = [
   "category": "tawhid",
   "title": "قول قتادة في النجوم",
   "narrator": "الشيخ محمد بن عبد الوهاب",
-  "note": "أرقام الحواشي الواردة في المطبوع حذفت من النص المعروض."
+  "note": "أرقام الحواشي الواردة في المطبوع حذفت من النص المعروض.",
+  "book": "tawhid"
  },
  {
   "id": "tawhid-34",
@@ -1988,7 +2121,8 @@ export const LIBRARY_DATA: ContentItem[] = [
   "category": "tawhid",
   "title": "الصبر على أقدار الله (قول علقمة)",
   "narrator": "الشيخ محمد بن عبد الوهاب",
-  "note": "أرقام الحواشي الواردة في المطبوع حذفت من النص المعروض."
+  "note": "أرقام الحواشي الواردة في المطبوع حذفت من النص المعروض.",
+  "book": "tawhid"
  },
  {
   "id": "tawhid-35",
@@ -2000,7 +2134,8 @@ export const LIBRARY_DATA: ContentItem[] = [
   "category": "tawhid",
   "title": "الرياء",
   "narrator": "الشيخ محمد بن عبد الوهاب",
-  "note": "أرقام الحواشي الواردة في المطبوع حذفت من النص المعروض."
+  "note": "أرقام الحواشي الواردة في المطبوع حذفت من النص المعروض.",
+  "book": "tawhid"
  },
  {
   "id": "tawhid-44",
@@ -2012,7 +2147,8 @@ export const LIBRARY_DATA: ContentItem[] = [
   "category": "tawhid",
   "title": "النهي عن سب الدهر",
   "narrator": "الشيخ محمد بن عبد الوهاب",
-  "note": "أرقام الحواشي الواردة في المطبوع حذفت من النص المعروض."
+  "note": "أرقام الحواشي الواردة في المطبوع حذفت من النص المعروض.",
+  "book": "tawhid"
  },
  {
   "id": "tawhid-56",
@@ -2024,7 +2160,8 @@ export const LIBRARY_DATA: ContentItem[] = [
   "category": "tawhid",
   "title": "ما جاء في \"لو\"",
   "narrator": "الشيخ محمد بن عبد الوهاب",
-  "note": "أرقام الحواشي الواردة في المطبوع حذفت من النص المعروض."
+  "note": "أرقام الحواشي الواردة في المطبوع حذفت من النص المعروض.",
+  "book": "tawhid"
  },
  {
   "id": "nawawi-1",
@@ -2035,7 +2172,8 @@ export const LIBRARY_DATA: ContentItem[] = [
   "origin": "builtin",
   "category": "nawawi40",
   "title": "الأربعون النووية، الحديث 1",
-  "grading": "رواه البخاري ومسلم في صحيحيهما"
+  "grading": "رواه البخاري ومسلم في صحيحيهما",
+  "book": "nawawi40"
  },
  {
   "id": "nawawi-2",
@@ -2046,7 +2184,8 @@ export const LIBRARY_DATA: ContentItem[] = [
   "origin": "builtin",
   "category": "nawawi40",
   "title": "الأربعون النووية، الحديث 2",
-  "grading": "رواه مسلم"
+  "grading": "رواه مسلم",
+  "book": "nawawi40"
  },
  {
   "id": "nawawi-3",
@@ -2057,7 +2196,8 @@ export const LIBRARY_DATA: ContentItem[] = [
   "origin": "builtin",
   "category": "nawawi40",
   "title": "الأربعون النووية، الحديث 3",
-  "grading": "رواه البخاري ومسلم"
+  "grading": "رواه البخاري ومسلم",
+  "book": "nawawi40"
  },
  {
   "id": "nawawi-4",
@@ -2068,7 +2208,8 @@ export const LIBRARY_DATA: ContentItem[] = [
   "origin": "builtin",
   "category": "nawawi40",
   "title": "الأربعون النووية، الحديث 4",
-  "grading": "رواه البخاري ومسلم"
+  "grading": "رواه البخاري ومسلم",
+  "book": "nawawi40"
  },
  {
   "id": "nawawi-5",
@@ -2079,7 +2220,8 @@ export const LIBRARY_DATA: ContentItem[] = [
   "origin": "builtin",
   "category": "nawawi40",
   "title": "الأربعون النووية، الحديث 5",
-  "grading": "رواه البخاري ومسلم"
+  "grading": "رواه البخاري ومسلم",
+  "book": "nawawi40"
  },
  {
   "id": "nawawi-6",
@@ -2090,7 +2232,8 @@ export const LIBRARY_DATA: ContentItem[] = [
   "origin": "builtin",
   "category": "nawawi40",
   "title": "الأربعون النووية، الحديث 6",
-  "grading": "رواه البخاري ومسلم"
+  "grading": "رواه البخاري ومسلم",
+  "book": "nawawi40"
  },
  {
   "id": "nawawi-7",
@@ -2101,7 +2244,8 @@ export const LIBRARY_DATA: ContentItem[] = [
   "origin": "builtin",
   "category": "nawawi40",
   "title": "الأربعون النووية، الحديث 7",
-  "grading": "رواه مسلم"
+  "grading": "رواه مسلم",
+  "book": "nawawi40"
  },
  {
   "id": "nawawi-8",
@@ -2112,7 +2256,8 @@ export const LIBRARY_DATA: ContentItem[] = [
   "origin": "builtin",
   "category": "nawawi40",
   "title": "الأربعون النووية، الحديث 8",
-  "grading": "رواه البخاري ومسلم"
+  "grading": "رواه البخاري ومسلم",
+  "book": "nawawi40"
  },
  {
   "id": "nawawi-9",
@@ -2123,7 +2268,8 @@ export const LIBRARY_DATA: ContentItem[] = [
   "origin": "builtin",
   "category": "nawawi40",
   "title": "الأربعون النووية، الحديث 9",
-  "grading": "رواه البخاري ومسلم"
+  "grading": "رواه البخاري ومسلم",
+  "book": "nawawi40"
  },
  {
   "id": "nawawi-10",
@@ -2135,7 +2281,8 @@ export const LIBRARY_DATA: ContentItem[] = [
   "category": "nawawi40",
   "title": "الأربعون النووية، الحديث 10",
   "grading": "رواه مسلم",
-  "note": "مقابلة النسختين: في نسخة دار المنهاج ليس فيها «ومشربه حرام»."
+  "note": "مقابلة النسختين: في نسخة دار المنهاج ليس فيها «ومشربه حرام».",
+  "book": "nawawi40"
  },
  {
   "id": "nawawi-11",
@@ -2147,7 +2294,8 @@ export const LIBRARY_DATA: ContentItem[] = [
   "category": "nawawi40",
   "title": "الأربعون النووية، الحديث 11",
   "grading": "رواه الترمذي والنسائي، وقال الترمذي: حديث حسن صحيح",
-  "note": "تخريجه عند النووي من غير الصحيحين؛ معطل افتراضيا حسب قاعدة المالك (البخاري ومسلم أولا)، ويمكن للمسؤول تفعيله."
+  "note": "تخريجه عند النووي من غير الصحيحين؛ معطل افتراضيا حسب قاعدة المالك (البخاري ومسلم أولا)، ويمكن للمسؤول تفعيله.",
+  "book": "nawawi40"
  },
  {
   "id": "nawawi-12",
@@ -2159,7 +2307,8 @@ export const LIBRARY_DATA: ContentItem[] = [
   "category": "nawawi40",
   "title": "الأربعون النووية، الحديث 12",
   "grading": "حديث حسن، رواه الترمذي وغيره وهكذا",
-  "note": "تخريجه عند النووي من غير الصحيحين؛ معطل افتراضيا حسب قاعدة المالك (البخاري ومسلم أولا)، ويمكن للمسؤول تفعيله."
+  "note": "تخريجه عند النووي من غير الصحيحين؛ معطل افتراضيا حسب قاعدة المالك (البخاري ومسلم أولا)، ويمكن للمسؤول تفعيله.",
+  "book": "nawawi40"
  },
  {
   "id": "nawawi-13",
@@ -2170,7 +2319,8 @@ export const LIBRARY_DATA: ContentItem[] = [
   "origin": "builtin",
   "category": "nawawi40",
   "title": "الأربعون النووية، الحديث 13",
-  "grading": "رواه البخاري ومسلم"
+  "grading": "رواه البخاري ومسلم",
+  "book": "nawawi40"
  },
  {
   "id": "nawawi-14",
@@ -2181,7 +2331,8 @@ export const LIBRARY_DATA: ContentItem[] = [
   "origin": "builtin",
   "category": "nawawi40",
   "title": "الأربعون النووية، الحديث 14",
-  "grading": "رواه البخاري ومسلم"
+  "grading": "رواه البخاري ومسلم",
+  "book": "nawawi40"
  },
  {
   "id": "nawawi-15",
@@ -2192,7 +2343,8 @@ export const LIBRARY_DATA: ContentItem[] = [
   "origin": "builtin",
   "category": "nawawi40",
   "title": "الأربعون النووية، الحديث 15",
-  "grading": "رواه البخاري ومسلم"
+  "grading": "رواه البخاري ومسلم",
+  "book": "nawawi40"
  },
  {
   "id": "nawawi-16",
@@ -2203,7 +2355,8 @@ export const LIBRARY_DATA: ContentItem[] = [
   "origin": "builtin",
   "category": "nawawi40",
   "title": "الأربعون النووية، الحديث 16",
-  "grading": "رواه البخاري"
+  "grading": "رواه البخاري",
+  "book": "nawawi40"
  },
  {
   "id": "nawawi-17",
@@ -2214,7 +2367,8 @@ export const LIBRARY_DATA: ContentItem[] = [
   "origin": "builtin",
   "category": "nawawi40",
   "title": "الأربعون النووية، الحديث 17",
-  "grading": "رواه مسلم"
+  "grading": "رواه مسلم",
+  "book": "nawawi40"
  },
  {
   "id": "nawawi-18",
@@ -2226,7 +2380,8 @@ export const LIBRARY_DATA: ContentItem[] = [
   "category": "nawawi40",
   "title": "الأربعون النووية، الحديث 18",
   "grading": "رواه الترمذي وقال: حديث حسن، وفي بعض النسخ: حسن صحيح",
-  "note": "تخريجه عند النووي من غير الصحيحين؛ معطل افتراضيا حسب قاعدة المالك (البخاري ومسلم أولا)، ويمكن للمسؤول تفعيله."
+  "note": "تخريجه عند النووي من غير الصحيحين؛ معطل افتراضيا حسب قاعدة المالك (البخاري ومسلم أولا)، ويمكن للمسؤول تفعيله.",
+  "book": "nawawi40"
  },
  {
   "id": "nawawi-19",
@@ -2238,7 +2393,8 @@ export const LIBRARY_DATA: ContentItem[] = [
   "category": "nawawi40",
   "title": "الأربعون النووية، الحديث 19",
   "grading": "رواه الترمذي وقال حديث حسن صحيح",
-  "note": "تخريجه عند النووي من غير الصحيحين؛ معطل افتراضيا حسب قاعدة المالك (البخاري ومسلم أولا)، ويمكن للمسؤول تفعيله. مقابلة النسختين: بين النسختين فرق يسير في اللفظ."
+  "note": "تخريجه عند النووي من غير الصحيحين؛ معطل افتراضيا حسب قاعدة المالك (البخاري ومسلم أولا)، ويمكن للمسؤول تفعيله. مقابلة النسختين: بين النسختين فرق يسير في اللفظ.",
+  "book": "nawawi40"
  },
  {
   "id": "nawawi-20",
@@ -2249,7 +2405,8 @@ export const LIBRARY_DATA: ContentItem[] = [
   "origin": "builtin",
   "category": "nawawi40",
   "title": "الأربعون النووية، الحديث 20",
-  "grading": "رواه البخاري"
+  "grading": "رواه البخاري",
+  "book": "nawawi40"
  },
  {
   "id": "nawawi-21",
@@ -2260,7 +2417,8 @@ export const LIBRARY_DATA: ContentItem[] = [
   "origin": "builtin",
   "category": "nawawi40",
   "title": "الأربعون النووية، الحديث 21",
-  "grading": "رواه مسلم"
+  "grading": "رواه مسلم",
+  "book": "nawawi40"
  },
  {
   "id": "nawawi-22",
@@ -2271,7 +2429,8 @@ export const LIBRARY_DATA: ContentItem[] = [
   "origin": "builtin",
   "category": "nawawi40",
   "title": "الأربعون النووية، الحديث 22",
-  "grading": "رواه مسلم"
+  "grading": "رواه مسلم",
+  "book": "nawawi40"
  },
  {
   "id": "nawawi-23",
@@ -2282,7 +2441,8 @@ export const LIBRARY_DATA: ContentItem[] = [
   "origin": "builtin",
   "category": "nawawi40",
   "title": "الأربعون النووية، الحديث 23",
-  "grading": "رواه مسلم"
+  "grading": "رواه مسلم",
+  "book": "nawawi40"
  },
  {
   "id": "nawawi-24",
@@ -2294,7 +2454,8 @@ export const LIBRARY_DATA: ContentItem[] = [
   "category": "nawawi40",
   "title": "الأربعون النووية، الحديث 24",
   "grading": "رواه مسلم",
-  "note": "مقابلة النسختين: في نسخة دار المنهاج: «عز وجل» بدل «تبارك وتعالى»."
+  "note": "مقابلة النسختين: في نسخة دار المنهاج: «عز وجل» بدل «تبارك وتعالى».",
+  "book": "nawawi40"
  },
  {
   "id": "nawawi-25",
@@ -2305,7 +2466,8 @@ export const LIBRARY_DATA: ContentItem[] = [
   "origin": "builtin",
   "category": "nawawi40",
   "title": "الأربعون النووية، الحديث 25",
-  "grading": "رواه مسلم"
+  "grading": "رواه مسلم",
+  "book": "nawawi40"
  },
  {
   "id": "nawawi-26",
@@ -2316,7 +2478,8 @@ export const LIBRARY_DATA: ContentItem[] = [
   "origin": "builtin",
   "category": "nawawi40",
   "title": "الأربعون النووية، الحديث 26",
-  "grading": "رواه البخاري ومسلم"
+  "grading": "رواه البخاري ومسلم",
+  "book": "nawawi40"
  },
  {
   "id": "nawawi-27",
@@ -2328,7 +2491,8 @@ export const LIBRARY_DATA: ContentItem[] = [
   "category": "nawawi40",
   "title": "الأربعون النووية، الحديث 27",
   "grading": "حديث حسن",
-  "note": "تخريجه عند النووي من غير الصحيحين؛ معطل افتراضيا حسب قاعدة المالك (البخاري ومسلم أولا)، ويمكن للمسؤول تفعيله. مقابلة النسختين: في نسخة دار المنهاج: «في النفس» بدل «في الصدر»."
+  "note": "تخريجه عند النووي من غير الصحيحين؛ معطل افتراضيا حسب قاعدة المالك (البخاري ومسلم أولا)، ويمكن للمسؤول تفعيله. مقابلة النسختين: في نسخة دار المنهاج: «في النفس» بدل «في الصدر».",
+  "book": "nawawi40"
  },
  {
   "id": "nawawi-28",
@@ -2340,7 +2504,8 @@ export const LIBRARY_DATA: ContentItem[] = [
   "category": "nawawi40",
   "title": "الأربعون النووية، الحديث 28",
   "grading": "رواه أبو داود والترمذي وقال: حديث حسن صحيح",
-  "note": "تخريجه عند النووي من غير الصحيحين؛ معطل افتراضيا حسب قاعدة المالك (البخاري ومسلم أولا)، ويمكن للمسؤول تفعيله."
+  "note": "تخريجه عند النووي من غير الصحيحين؛ معطل افتراضيا حسب قاعدة المالك (البخاري ومسلم أولا)، ويمكن للمسؤول تفعيله.",
+  "book": "nawawi40"
  },
  {
   "id": "nawawi-29",
@@ -2352,7 +2517,8 @@ export const LIBRARY_DATA: ContentItem[] = [
   "category": "nawawi40",
   "title": "الأربعون النووية، الحديث 29",
   "grading": "رواه الترمذي وقال: حديث حسن صحيح",
-  "note": "تخريجه عند النووي من غير الصحيحين؛ معطل افتراضيا حسب قاعدة المالك (البخاري ومسلم أولا)، ويمكن للمسؤول تفعيله. مقابلة النسختين: بين النسختين فرق يسير في اللفظ."
+  "note": "تخريجه عند النووي من غير الصحيحين؛ معطل افتراضيا حسب قاعدة المالك (البخاري ومسلم أولا)، ويمكن للمسؤول تفعيله. مقابلة النسختين: بين النسختين فرق يسير في اللفظ.",
+  "book": "nawawi40"
  },
  {
   "id": "nawawi-30",
@@ -2364,7 +2530,8 @@ export const LIBRARY_DATA: ContentItem[] = [
   "category": "nawawi40",
   "title": "الأربعون النووية، الحديث 30",
   "grading": "حديث حسن رواه الدارقطني وغيره",
-  "note": "تخريجه عند النووي من غير الصحيحين؛ معطل افتراضيا حسب قاعدة المالك (البخاري ومسلم أولا)، ويمكن للمسؤول تفعيله."
+  "note": "تخريجه عند النووي من غير الصحيحين؛ معطل افتراضيا حسب قاعدة المالك (البخاري ومسلم أولا)، ويمكن للمسؤول تفعيله.",
+  "book": "nawawi40"
  },
  {
   "id": "nawawi-31",
@@ -2376,7 +2543,8 @@ export const LIBRARY_DATA: ContentItem[] = [
   "category": "nawawi40",
   "title": "الأربعون النووية، الحديث 31",
   "grading": "حديث حسن، رواه ابن ماجة وغيره بأسانيد حسنة",
-  "note": "تخريجه عند النووي من غير الصحيحين؛ معطل افتراضيا حسب قاعدة المالك (البخاري ومسلم أولا)، ويمكن للمسؤول تفعيله."
+  "note": "تخريجه عند النووي من غير الصحيحين؛ معطل افتراضيا حسب قاعدة المالك (البخاري ومسلم أولا)، ويمكن للمسؤول تفعيله.",
+  "book": "nawawi40"
  },
  {
   "id": "nawawi-32",
@@ -2388,7 +2556,8 @@ export const LIBRARY_DATA: ContentItem[] = [
   "category": "nawawi40",
   "title": "الأربعون النووية، الحديث 32",
   "grading": "حديث حسن، رواه ابن ماجة والدارقطني وغيرهما مسندا",
-  "note": "تخريجه عند النووي من غير الصحيحين؛ معطل افتراضيا حسب قاعدة المالك (البخاري ومسلم أولا)، ويمكن للمسؤول تفعيله."
+  "note": "تخريجه عند النووي من غير الصحيحين؛ معطل افتراضيا حسب قاعدة المالك (البخاري ومسلم أولا)، ويمكن للمسؤول تفعيله.",
+  "book": "nawawi40"
  },
  {
   "id": "nawawi-33",
@@ -2400,7 +2569,8 @@ export const LIBRARY_DATA: ContentItem[] = [
   "category": "nawawi40",
   "title": "الأربعون النووية، الحديث 33",
   "grading": "حديث حسن، رواه البيهقي وغيره هكذا، وبعضه في الصحيحين",
-  "note": "تخريجه عند النووي من غير الصحيحين؛ معطل افتراضيا حسب قاعدة المالك (البخاري ومسلم أولا)، ويمكن للمسؤول تفعيله."
+  "note": "تخريجه عند النووي من غير الصحيحين؛ معطل افتراضيا حسب قاعدة المالك (البخاري ومسلم أولا)، ويمكن للمسؤول تفعيله.",
+  "book": "nawawi40"
  },
  {
   "id": "nawawi-34",
@@ -2411,7 +2581,8 @@ export const LIBRARY_DATA: ContentItem[] = [
   "origin": "builtin",
   "category": "nawawi40",
   "title": "الأربعون النووية، الحديث 34",
-  "grading": "رواه مسلم"
+  "grading": "رواه مسلم",
+  "book": "nawawi40"
  },
  {
   "id": "nawawi-35",
@@ -2422,7 +2593,8 @@ export const LIBRARY_DATA: ContentItem[] = [
   "origin": "builtin",
   "category": "nawawi40",
   "title": "الأربعون النووية، الحديث 35",
-  "grading": "رواه مسلم"
+  "grading": "رواه مسلم",
+  "book": "nawawi40"
  },
  {
   "id": "nawawi-36",
@@ -2433,7 +2605,8 @@ export const LIBRARY_DATA: ContentItem[] = [
   "origin": "builtin",
   "category": "nawawi40",
   "title": "الأربعون النووية، الحديث 36",
-  "grading": "رواه مسلم بهذا اللفظ"
+  "grading": "رواه مسلم بهذا اللفظ",
+  "book": "nawawi40"
  },
  {
   "id": "nawawi-37",
@@ -2444,7 +2617,8 @@ export const LIBRARY_DATA: ContentItem[] = [
   "origin": "builtin",
   "category": "nawawi40",
   "title": "الأربعون النووية، الحديث 37",
-  "grading": "رواه البخاري ومسلم"
+  "grading": "رواه البخاري ومسلم",
+  "book": "nawawi40"
  },
  {
   "id": "nawawi-38",
@@ -2455,7 +2629,8 @@ export const LIBRARY_DATA: ContentItem[] = [
   "origin": "builtin",
   "category": "nawawi40",
   "title": "الأربعون النووية، الحديث 38",
-  "grading": "رواه البخاري"
+  "grading": "رواه البخاري",
+  "book": "nawawi40"
  },
  {
   "id": "nawawi-39",
@@ -2467,7 +2642,8 @@ export const LIBRARY_DATA: ContentItem[] = [
   "category": "nawawi40",
   "title": "الأربعون النووية، الحديث 39",
   "grading": "حديث حسن رواه ابن ماجة والبيهقي وغيرهما",
-  "note": "تخريجه عند النووي من غير الصحيحين؛ معطل افتراضيا حسب قاعدة المالك (البخاري ومسلم أولا)، ويمكن للمسؤول تفعيله."
+  "note": "تخريجه عند النووي من غير الصحيحين؛ معطل افتراضيا حسب قاعدة المالك (البخاري ومسلم أولا)، ويمكن للمسؤول تفعيله.",
+  "book": "nawawi40"
  },
  {
   "id": "nawawi-40",
@@ -2478,7 +2654,8 @@ export const LIBRARY_DATA: ContentItem[] = [
   "origin": "builtin",
   "category": "nawawi40",
   "title": "الأربعون النووية، الحديث 40",
-  "grading": "رواه البخاري"
+  "grading": "رواه البخاري",
+  "book": "nawawi40"
  },
  {
   "id": "nawawi-41",
@@ -2490,7 +2667,8 @@ export const LIBRARY_DATA: ContentItem[] = [
   "category": "nawawi40",
   "title": "الأربعون النووية، الحديث 41",
   "grading": "حديث حسن صحيح، رويناه في كتاب الحجة بإسناد صحيح",
-  "note": "تخريجه عند النووي من غير الصحيحين؛ معطل افتراضيا حسب قاعدة المالك (البخاري ومسلم أولا)، ويمكن للمسؤول تفعيله."
+  "note": "تخريجه عند النووي من غير الصحيحين؛ معطل افتراضيا حسب قاعدة المالك (البخاري ومسلم أولا)، ويمكن للمسؤول تفعيله.",
+  "book": "nawawi40"
  },
  {
   "id": "nawawi-42",
@@ -2502,7 +2680,8 @@ export const LIBRARY_DATA: ContentItem[] = [
   "category": "nawawi40",
   "title": "الأربعون النووية، الحديث 42",
   "grading": "رواه الترمذي وقال: حديث حسن صحيح",
-  "note": "تخريجه عند النووي من غير الصحيحين؛ معطل افتراضيا حسب قاعدة المالك (البخاري ومسلم أولا)، ويمكن للمسؤول تفعيله. مقابلة النسختين: بين النسختين فرق يسير في اللفظ."
+  "note": "تخريجه عند النووي من غير الصحيحين؛ معطل افتراضيا حسب قاعدة المالك (البخاري ومسلم أولا)، ويمكن للمسؤول تفعيله. مقابلة النسختين: بين النسختين فرق يسير في اللفظ.",
+  "book": "nawawi40"
  }
 ];
 export const LIBRARY_SOURCES: { id: string; title: string }[] = [{"id":"quran","title":"القرآن الكريم"},{"id":"sadi","title":"تيسير الكريم الرحمن في تفسير كلام المنان"},{"id":"bukhari","title":"صحيح البخاري"},{"id":"muslim","title":"صحيح مسلم"},{"id":"nawawi40","title":"الأربعون النووية"},{"id":"fatawa","title":"مجموع الفتاوى"},{"id":"tawhid","title":"كتاب التوحيد"}];

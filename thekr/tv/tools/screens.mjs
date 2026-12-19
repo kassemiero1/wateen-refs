@@ -30,6 +30,9 @@ const shots = [
   ['theme-mihrab', R(2026, 12, 16, 12, 30), { theme: 'mihrab' }],
   ['theme-hajar', R(2026, 12, 16, 12, 30), { theme: 'hajar' }],
   ['with-content', R(2026, 12, 16, 12, 30), { sample: true }],
+  ['tarawih', R(2027, 2, 15, 13, 0), { tarawih: true, pick: 'صلاة التراويح' }],
+  ['lesson', R(2026, 12, 21, 13, 0), { lesson: true, pick: 'درس اليوم' }],
+  ['adhkar-lesson', R(2026, 12, 21, 17, 32), { lesson: true }],
 ];
 const only = process.argv[2];
 
@@ -50,6 +53,8 @@ for (const [name, at, o] of shots) {
       c.announcements = [{ id: 'a1', title: 'درس أسبوعي', text: '[مثال إعلان: درس بعد صلاة المغرب يوم الاثنين]', startDate: '', endDate: '', enabled: true, createdAt: 1 }];
       c.content = [{ id: 'x', kind: 'reminder', text: '[نص تجريبي للاختبار فقط، ليس نصًا شرعيًا]', source: '[المصدر]', status: 'approved', approvedBy: 'اختبار', approvedAt: '2026-12-16' }];
     }
+    if (o.tarawih) c.tarawih = { enabled: true, imam: 'الشيخ [اسم الإمام]', nights: Array.from({ length: 30 }, (_, i) => ({ reading: 'الجزء ' + (i + 1), imam: '' })) };
+    if (o.lesson) c.lessons = [{ id: 'l1', title: '[عنوان الدرس]', teacher: '[اسم الشيخ]', prayer: 'maghrib', weekdays: [1], dates: [], startDate: '', endDate: '', enabled: true }];
     localStorage.setItem('thekr.config', JSON.stringify(c));
     localStorage.setItem('thekr.weather', JSON.stringify({ at: Date.now(), temp: 21, feels: 20, code: 2, isDay: true, dust: null }));
   }, o);
@@ -60,6 +65,15 @@ for (const [name, at, o] of shots) {
     // Show the announcement card first, then the approved sample.
     await page.evaluate(() => { const t = window.__thekr; const c = t.config; c.display.rotateSeconds = 300; t.config = c; });
     await page.waitForTimeout(900);
+  }
+  if (o.pick) {
+    // Step the clock until the wanted card is on screen.
+    for (let i = 0; i < 40; i++) {
+      const txt = await page.evaluate(() => document.body.innerText);
+      if (txt.includes(o.pick)) break;
+      await page.evaluate((k) => window.__thekr.setNowOffset(k * 20000), i + 1);
+      await page.waitForTimeout(150);
+    }
   }
   await page.screenshot({ path: path.join(out, name + '.png') });
   console.log((errors.length ? '✗ ' : '✓ ') + name + (errors.length ? '  ' + errors.join(' | ') : ''));

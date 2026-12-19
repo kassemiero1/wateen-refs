@@ -41,6 +41,8 @@ export interface ContentItem {
   text: string;
   /** For a tafsir excerpt: the id of the ayah it explains (shown together). */
   forId?: string;
+  /** Source book id from the library file (e.g. sadi, muyassar, mukhtasar, bukhari). */
+  book?: string;
   /** Where the text comes from: book, volume/page or hadith number, or surah and ayah. Required. */
   source: string;
   /** Hadith grading or collection note, e.g. «متفق عليه». */

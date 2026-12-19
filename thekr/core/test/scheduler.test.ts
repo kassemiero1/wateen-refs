@@ -123,3 +123,30 @@ test('adhan texts show only on the adhan screen', () => {
   assert.deepEqual(contentGroups(items, ctx(R(2026, 12, 16, 12, 0))).flatMap((g) => g.items.map((i) => i.id)), ['h1']);
   assert.deepEqual(adhanTexts(items, { hijriMonth: 7, today: '2026-12-16', categoriesOff: [] }).map((i) => i.id), ['a1']);
 });
+
+test('daily rotation: a fixed set all day, a different set the next day; weekly keeps it Saturday to Friday', () => {
+  const items = Array.from({ length: 30 }, (_, k) => it('h' + k, { category: k % 2 ? 'hadith' : 'athar' }));
+  const set = (now: number, rotation: 'daily' | 'weekly') => {
+    const g = contentGroups(items, { ...ctx(now), prefs: { ...P, rotation, perPeriod: 5 } });
+    return g.flatMap((x) => x.items.map((i) => i.id)).sort().join(',');
+  };
+  const d1 = set(R(2026, 12, 16, 12, 0), 'daily');
+  assert.equal(d1.split(',').length, 5);
+  assert.equal(set(R(2026, 12, 16, 9, 30), 'daily'), d1);
+  assert.notEqual(set(R(2026, 12, 17, 12, 0), 'daily'), d1);
+  // 19 Dec 2026 is a Saturday.
+  const w = set(R(2026, 12, 19, 12, 0), 'weekly');
+  assert.equal(set(R(2026, 12, 25, 12, 0), 'weekly'), w);
+  assert.notEqual(set(R(2026, 12, 26, 12, 0), 'weekly'), w);
+  assert.notEqual(set(R(2026, 12, 18, 12, 0), 'weekly'), w);
+});
+
+test('tafsir choice: auto picks the shortest, a named book shows only that book', async () => {
+  const { linkedTafsir } = await import('../src/scheduler.js');
+  const ayah = it('q1', { kind: 'ayah' });
+  const all = [ayah, it('t1', { forId: 'q1', book: 'sadi', text: 'طويل طويل طويل' }), it('t2', { forId: 'q1', book: 'muyassar', text: 'قصير' })];
+  assert.deepEqual(linkedTafsir(all, ayah, P).map((x) => x.id), ['t2']);
+  assert.deepEqual(linkedTafsir(all, ayah, { ...P, tafsir: 'sadi' }).map((x) => x.id), ['t1']);
+  assert.deepEqual(linkedTafsir(all, ayah, { ...P, tafsir: 'mukhtasar' }), []);
+  assert.deepEqual(linkedTafsir(all, ayah, { ...P, tafsir: 'none' }), []);
+});
