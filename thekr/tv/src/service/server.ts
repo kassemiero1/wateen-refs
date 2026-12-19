@@ -352,6 +352,24 @@ export function createThekrService(opts: ServiceOptions) {
       });
       return;
     }
+    if (m === 'POST' && p === '/api/demo') {
+      readJson(req, (err, body) => {
+        const sc = String((body && body.scenario) || '');
+        if (!/^[a-zA-Z]{2,20}$/.test(sc)) { json(res, 400, { ok: false, error: 'bad scenario' }); return; }
+        sendSse(state.appClients, { type: 'demo', scenario: sc, ramadan: !!(body && body.ramadan), friday: !!(body && body.friday) });
+        json(res, 200, { ok: true, delivered: state.appClients.length > 0 });
+      });
+      return;
+    }
+    if (m === 'POST' && p === '/api/sound-test') {
+      readJson(req, (err, body) => {
+        const kind = body && body.kind === 'iqama' ? 'iqama' : 'alert';
+        const v = body && Number.isInteger(body.volume) && body.volume >= 0 && body.volume <= 100 ? body.volume : undefined;
+        sendSse(state.appClients, { type: 'sound', kind, volume: v });
+        json(res, 200, { ok: true, delivered: state.appClients.length > 0 });
+      });
+      return;
+    }
     if (m === 'POST' && p === '/api/pin/change') {
       readJson(req, (err, body) => {
         if (err) { json(res, 400, { ok: false, error: err.message }); return; }

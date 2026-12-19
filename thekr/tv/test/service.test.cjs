@@ -127,12 +127,25 @@ test('a phone change is validated, broadcast to the app, and saved to the backup
   assert.equal(thekr.state.backup.ok, true);
 });
 
-test('content cannot be approved without source and reviewer', async () => {
-  await phone('POST', '/api/op', { op: { op: 'content.upsert', item: { id: 'c1', kind: 'dhikr', text: 'نص', source: '', status: 'approved' } } }, session);
-  const c = (await phone('GET', '/api/config', undefined, session)).body.config;
-  assert.equal(c.content[0].status, 'draft');
-  const r = await phone('POST', '/api/op', { op: { op: 'content.approve', id: 'c1', approvedBy: 'الشيخ', today: '2026-12-16' } }, session);
-  assert.equal(r.status, 400);
+test('a text needs a source; the old approve op is gone', async () => {
+  const noSrc = await phone('POST', '/api/op', { op: { op: 'content.upsert', item: { id: 'c1', kind: 'dhikr', text: 'نص', source: '', status: 'active' } } }, session);
+  assert.equal(noSrc.status, 400);
+  assert.match(JSON.stringify(noSrc.body.errors), /المصدر/);
+  const ok = await phone('POST', '/api/op', { op: { op: 'content.upsert', item: { id: 'c1', kind: 'dhikr', text: 'نص', source: 'كتاب', status: 'active' } } }, session);
+  assert.equal(ok.status, 200);
+  assert.equal(ok.body.config.content[0].status, 'active');
+  assert.equal((await phone('POST', '/api/op', { op: { op: 'content.approve', id: 'c1', approvedBy: 'x', today: '2026-12-16' } }, session)).status, 400);
+});
+
+test('sound preview and demo requests reach the TV app', async () => {
+  const before = appEvents.events.length;
+  assert.equal((await phone('POST', '/api/sound-test', { kind: 'iqama', volume: 40 }, session)).status, 200);
+  assert.equal((await phone('POST', '/api/demo', { scenario: 'prayer', ramadan: true }, session)).status, 200);
+  assert.equal((await phone('POST', '/api/demo', { scenario: '../x' }, session)).status, 400);
+  await wait(60);
+  const evs = appEvents.events.slice(before);
+  assert.ok(evs.some((e) => e.type === 'sound' && e.kind === 'iqama' && e.volume === 40));
+  assert.ok(evs.some((e) => e.type === 'demo' && e.scenario === 'prayer' && e.ramadan === true));
 });
 
 test('the higher revision wins when the app reconnects', async () => {

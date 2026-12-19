@@ -67,26 +67,23 @@ try {
   check((await tv.locator('.urgent-text').textContent()) === 'صلاة الجنازة بعد العصر', 'urgent message shows on the TV');
   await tv.screenshot({ path: path.join(out, 'tv-urgent.png') });
 
-  // Content draft stays off the screen until approved.
+  // Content: source required, then shown; hide works.
   await p.click('[data-tab=content]');
   await p.click('[data-a=newContent]');
   await p.fill('#c_text', '[نص تجريبي للاختبار]');
+  await p.click('[data-a=saveContent]');
+  await p.waitForTimeout(300);
+  check(await tv.evaluate(() => window.__thekr.config.content.length) === 0, 'text without a source is refused');
   await p.fill('#c_src', '[مصدر تجريبي]');
   await p.click('[data-a=saveContent]');
   await p.waitForTimeout(400);
-  await p.screenshot({ path: path.join(out, 'phone-content-draft.png'), fullPage: true });
+  await p.screenshot({ path: path.join(out, 'phone-content.png'), fullPage: true });
   let st = await tv.evaluate(() => window.__thekr.config.content.map((c) => c.status));
-  check(st.length === 1 && st[0] === 'draft', 'new text is a draft on the TV');
-  await p.click('[data-a=approveContent]');
-  await p.waitForTimeout(200);
-  st = await tv.evaluate(() => window.__thekr.config.content.map((c) => c.status));
-  check(st[0] === 'draft', 'approval refused without reviewer confirmation');
-  await p.fill('#c_by', 'الشيخ');
-  await p.check('#c_conf');
-  await p.click('[data-a=approveContent]');
+  check(st.length === 1 && st[0] === 'active', 'text with a source is shown on the TV');
+  await p.click('[data-a=toggleContent]');
   await p.waitForTimeout(400);
   st = await tv.evaluate(() => window.__thekr.config.content.map((c) => c.status));
-  check(st[0] === 'approved', 'approved after reviewer name + confirmation');
+  check(st[0] === 'hidden', 'manager can hide a text');
   await p.click('[data-a=urgentOff]').catch(() => undefined);
 
   await p.click('[data-tab=prayer]');
@@ -101,12 +98,44 @@ try {
   await p.click('[data-tab=more]');
   await p.waitForTimeout(200);
   await p.screenshot({ path: path.join(out, 'phone-more.png'), fullPage: true });
+  // Turn the urgent message off so it does not cover the demo checks.
+  await tv.evaluate(() => { const t = window.__thekr; const c = t.config; c.urgent = null; t.config = c; });
   await p.click('[data-a=devToday]');
   await p.waitForTimeout(400);
   const dm = await tv.evaluate(() => window.__thekr.config.system.devModeRenewedAt);
   check(typeof dm === 'number', 'Dev Mode renewal date reached the TV');
 
-  // A second phone needs the PIN.
+  // Sounds: preview from the phone plays on the TV.
+  await p.click('[data-a=testSound][data-k=iqama]');
+  await tv.waitForTimeout(500);
+  const sl = await tv.evaluate(() => window.__thekr.soundLog.map((x) => x.kind));
+  check(sl.includes('iqama'), 'sound preview reached the TV (' + sl.join(',') + ')');
+
+  // Demo: Ramadan + prayer from the phone.
+  await p.check('#dm_ram');
+  await p.click('[data-a=demo][data-k=adhan]');
+  await tv.waitForTimeout(5500);
+  const d1 = await tv.evaluate(() => ({ demo: !!window.__thekr.demo, sounds: window.__thekr.soundLog.map((x) => x.kind) }));
+  check(d1.demo && d1.sounds.filter((k) => k === 'alert').length >= 1, 'demo Ramadan + adhan runs and the alert beep plays');
+  check((await tv.locator('#hijri').textContent()).includes('رمضان'), 'demo date is in Ramadan');
+  await tv.screenshot({ path: path.join(out, 'demo-ramadan-adhan.png') });
+  await p.click('[data-a=demo][data-k=prayer]');
+  await tv.waitForTimeout(1500);
+  check(await tv.locator('#prayerScreen:not(.hidden)').count() === 1, 'demo Ramadan + prayer shows the prayer screen');
+  await p.click('[data-a=demo][data-k=iqama]');
+  await tv.waitForTimeout(5500);
+  const s2 = await tv.evaluate(() => window.__thekr.soundLog.map((x) => x.kind));
+  check(s2[s2.length - 1] === 'iqama', 'demo iqama plays the iqama chime, not the alert');
+  await p.uncheck('#dm_ram'); await p.check('#dm_fri');
+  await p.click('[data-a=demo][data-k=friday]');
+  await tv.waitForTimeout(1500);
+  await tv.screenshot({ path: path.join(out, 'demo-friday.png') });
+  check((await tv.locator('.chip').first().textContent()).includes('الجمعة'), 'demo Friday shows the khutbah card');
+  await p.click('[data-a=demo][data-k=stop]');
+  await tv.waitForTimeout(800);
+  check(!(await tv.evaluate(() => !!window.__thekr.demo)), 'demo stops from the phone');
+
+    // A second phone needs the PIN.
   const p2ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
   const p2 = await p2ctx.newPage();
   await p2.goto(base + '/?t=' + pair);

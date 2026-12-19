@@ -3,9 +3,10 @@
 // before anything reaches the screen.
 
 import type { ContentItem, ContentKind } from './content.js';
+import { LIBRARY } from './library.js';
 import { buildDaySchedule, type DaySchedule } from './schedule.js';
 import {
-  defaultSettings, validateOverride, validateSettings, pruneOverrides,
+  defaultSettings, PRAYER_IDS, validateOverride, validateSettings, pruneOverrides,
   type Override, type PrayerId, type Settings, type ValidationError,
 } from './settings.js';
 import { DAY, isoDate, localEpochDay, parseIsoDate } from './time.js';
@@ -50,6 +51,17 @@ export interface DisplayConfig {
   /** Seconds each centre card stays before the next one. */
   rotateSeconds: number;
   weather: { enabled: boolean };
+  /** Soft tones from the TV speakers. No adhan audio. */
+  sound: SoundConfig;
+}
+
+export interface SoundConfig {
+  alertOn: boolean;
+  alertVolume: number;
+  iqamaOn: boolean;
+  iqamaVolume: number;
+  /** Which events play the alert beep. The iqama chime plays only at iqama. */
+  triggers: { adhan: boolean; urgent: boolean; announcement: boolean; iqamaSoon: boolean };
 }
 
 export interface SystemConfig {
@@ -76,6 +88,8 @@ export interface ThekrConfig {
   announcements: Announcement[];
   urgent: UrgentMessage | null;
   content: ContentItem[];
+  /** Ids of built-in library texts the manager chose not to show. */
+  libraryHidden: string[];
   overrides: Override[];
   system: SystemConfig;
 }
@@ -91,10 +105,12 @@ export function defaultConfig(): ThekrConfig {
       theme: 'auto', dayTheme: 'jidar', nightTheme: 'sajjad',
       numerals: 'arabic', clock24: false, showSeconds: true, showLastThird: true,
       rotateSeconds: 20, weather: { enabled: true },
+      sound: { alertOn: true, alertVolume: 50, iqamaOn: true, iqamaVolume: 60, triggers: { adhan: true, urgent: true, announcement: false, iqamaSoon: false } },
     },
     announcements: [],
     urgent: null,
     content: [],
+    libraryHidden: [],
     overrides: [],
     system: { devModeRenewedAt: null, pinHash: null, pinSalt: null, sessions: [], pairToken: null, clockOffsetMs: 0 },
   };
@@ -126,7 +142,10 @@ export function validateContentItem(c: ContentItem): ValidationError[] {
   if (!isStr(c.id, 40) || !c.id) e.push({ path: 'id', message: 'معرّف مفقود' });
   if (!CONTENT_KINDS.includes(c.kind)) e.push({ path: 'kind', message: 'النوع غير معروف' });
   if (!isStr(c.text, 1200) || !c.text.trim()) e.push({ path: 'text', message: 'النص مطلوب (حتى ١٢٠٠ حرف)' });
-  if (!isStr(c.source, 200)) e.push({ path: 'source', message: 'المصدر حتى ٢٠٠ حرف' });
+  if (!isStr(c.source, 200) || !c.source.trim()) e.push({ path: 'source', message: 'المصدر مطلوب (الكتاب ورقم الحديث، أو السورة والآية)' });
+  if (c.status !== 'active' && c.status !== 'hidden') e.push({ path: 'status', message: 'قيمة غير صحيحة' });
+  if (c.months !== undefined && !(Array.isArray(c.months) && c.months.every((m) => Number.isInteger(m) && m >= 1 && m <= 12))) e.push({ path: 'months', message: 'الأشهر من ١ إلى ١٢' });
+  if (c.prayers !== undefined && !(Array.isArray(c.prayers) && c.prayers.every((p) => (PRAYER_IDS as readonly string[]).includes(p)))) e.push({ path: 'prayers', message: 'الصلاة غير معروفة' });
   if (c.grading !== undefined && !isStr(c.grading, 80)) e.push({ path: 'grading', message: 'الدرجة حتى ٨٠ حرفًا' });
   return e;
 }
@@ -140,6 +159,10 @@ export function validateDisplay(d: DisplayConfig): ValidationError[] {
   for (const k of ['clock24', 'showSeconds', 'showLastThird'] as const) if (!isBool(d[k])) e.push({ path: k, message: 'قيمة غير صحيحة' });
   if (!(Number.isInteger(d.rotateSeconds) && d.rotateSeconds >= 5 && d.rotateSeconds <= 300)) e.push({ path: 'rotateSeconds', message: 'من ٥ إلى ٣٠٠ ثانية' });
   if (!d.weather || !isBool(d.weather.enabled)) e.push({ path: 'weather.enabled', message: 'قيمة غير صحيحة' });
+  const sd = d.sound;
+  const vol = (v: unknown) => typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= 100;
+  if (!sd || !isBool(sd.alertOn) || !isBool(sd.iqamaOn) || !vol(sd.alertVolume) || !vol(sd.iqamaVolume) || !sd.triggers ||
+    !['adhan', 'urgent', 'announcement', 'iqamaSoon'].every((k) => isBool((sd.triggers as any)[k]))) e.push({ path: 'sound', message: 'إعدادات الصوت غير صحيحة (المستوى من ٠ إلى ١٠٠)' });
   return e;
 }
 
@@ -164,6 +187,7 @@ export function validateConfig(c: ThekrConfig): ValidationError[] {
   if (c.urgent !== null && !(c.urgent && isStr(c.urgent.text, 300) && Number.isFinite(c.urgent.until))) e.push({ path: 'urgent', message: 'التنبيه العاجل غير صحيح' });
   if (!Array.isArray(c.content) || c.content.length > 300) e.push({ path: 'content', message: 'الحد ٣٠٠ نص' });
   else c.content.forEach((it, i) => pre(`content.${i}`, validateContentItem(it)));
+  if (!Array.isArray(c.libraryHidden) || c.libraryHidden.length > 2000) e.push({ path: 'libraryHidden', message: 'قيمة غير صحيحة' });
   if (!Array.isArray(c.overrides) || c.overrides.length > 60) e.push({ path: 'overrides', message: 'الحد ٦٠ تعديلًا' });
   else c.overrides.forEach((o, i) => pre(`overrides.${i}`, validateOverride(o)));
   const s = c.system;
@@ -181,7 +205,21 @@ export function upgradeConfig(raw: unknown): ThekrConfig {
     ...r,
     version: 1,
     mosque: { ...d.mosque, ...(r.mosque || {}) },
-    display: { ...d.display, ...(r.display || {}), weather: { ...d.display.weather, ...((r.display && r.display.weather) || {}) } },
+    display: {
+      ...d.display, ...(r.display || {}),
+      weather: { ...d.display.weather, ...((r.display && r.display.weather) || {}) },
+      sound: {
+        ...d.display.sound, ...((r.display && r.display.sound) || {}),
+        triggers: { ...d.display.sound.triggers, ...((r.display && r.display.sound && r.display.sound.triggers) || {}) },
+      },
+    },
+    // Before 19 Dec 2026 texts had draft/approved/retired; the approval step was removed.
+    content: Array.isArray(r.content) ? r.content.map((it: any) => {
+      const { approvedBy, approvedAt, ...rest } = it || {};
+      void approvedBy; void approvedAt;
+      return { ...rest, status: it && (it.status === 'retired' || it.status === 'hidden') ? 'hidden' : 'active', origin: 'mosque' };
+    }) : d.content,
+    libraryHidden: Array.isArray(r.libraryHidden) ? r.libraryHidden : [],
     system: { ...d.system, ...(r.system || {}) },
     settings: r.settings ? { ...d.settings, ...r.settings } : d.settings,
   } as ThekrConfig;
@@ -204,8 +242,7 @@ export type ConfigOp =
   | { op: 'urgent'; urgent: UrgentMessage | null }
   | { op: 'content.upsert'; item: ContentItem }
   | { op: 'content.delete'; id: string }
-  | { op: 'content.approve'; id: string; approvedBy: string; today: string }
-  | { op: 'content.retire'; id: string }
+  | { op: 'content.show'; id: string; show: boolean }
   | { op: 'override.add'; override: Override }
   | { op: 'override.clear'; date: string; prayer: PrayerId }
   | { op: 'devMode.renewed'; at: number }
@@ -217,7 +254,7 @@ const fail = (message: string, path = ''): OpResult => ({ ok: false, errors: [{ 
 
 /**
  * Applies one change. Never mutates `c`. Religious texts can only become visible
- * through 'content.approve'; any edit puts an item back to draft.
+ * with a source; the manager can hide or show any text, built-in or the mosque's own.
  */
 export function applyOp(c: ThekrConfig, op: ConfigOp, now: number): OpResult {
   const n: ThekrConfig = JSON.parse(JSON.stringify(c));
@@ -257,8 +294,11 @@ export function applyOp(c: ThekrConfig, op: ConfigOp, now: number): OpResult {
       n.urgent = op.urgent;
       break;
     case 'content.upsert': {
-      const item: ContentItem = { id: op.item.id, kind: op.item.kind, text: op.item.text, source: op.item.source, status: 'draft' };
-      if (op.item.grading) item.grading = op.item.grading;
+      const item: ContentItem = { id: op.item.id, kind: op.item.kind, text: (op.item.text || '').trim(), source: (op.item.source || '').trim(), status: op.item.status === 'hidden' ? 'hidden' : 'active', origin: 'mosque' };
+      if (op.item.grading && op.item.grading.trim()) item.grading = op.item.grading.trim();
+      if (op.item.months && op.item.months.length) item.months = op.item.months;
+      if (op.item.prayers && op.item.prayers.length) item.prayers = op.item.prayers;
+      if (LIBRARY.some((x) => x.id === item.id)) return fail('لا يمكن تعديل نص من المكتبة المدمجة، يمكن إخفاؤه فقط', 'id');
       errs = validateContentItem(item);
       const i = n.content.findIndex((x) => x.id === item.id);
       if (i >= 0) n.content[i] = item;
@@ -269,19 +309,15 @@ export function applyOp(c: ThekrConfig, op: ConfigOp, now: number): OpResult {
     case 'content.delete':
       n.content = n.content.filter((x) => x.id !== op.id);
       break;
-    case 'content.approve': {
+    case 'content.show': {
+      if (LIBRARY.some((x) => x.id === op.id)) {
+        n.libraryHidden = n.libraryHidden.filter((x) => x !== op.id);
+        if (!op.show) n.libraryHidden.push(op.id);
+        break;
+      }
       const it = n.content.find((x) => x.id === op.id);
       if (!it) return fail('النص غير موجود', 'id');
-      if (!it.source.trim()) return fail('أضف المصدر ثم احفظ قبل الاعتماد', 'source');
-      if (!isStr(op.approvedBy, 80) || !op.approvedBy.trim()) return fail('اكتب اسم المراجع', 'approvedBy');
-      if (parseIsoDate(op.today) === null) return fail('تاريخ غير صحيح', 'today');
-      it.status = 'approved'; it.approvedBy = op.approvedBy.trim(); it.approvedAt = op.today;
-      break;
-    }
-    case 'content.retire': {
-      const it = n.content.find((x) => x.id === op.id);
-      if (!it) return fail('النص غير موجود', 'id');
-      it.status = 'retired';
+      it.status = op.show ? 'active' : 'hidden';
       break;
     }
     case 'override.add': {
@@ -358,3 +394,10 @@ export function themeFor(display: DisplayConfig, today: DaySchedule, now: number
   return now >= today.sunrise && now < today.prayers.maghrib.adhan ? display.dayTheme : display.nightTheme;
 }
 
+
+/** Every text the screen may use: the built-in library (minus hidden ones) and the mosque's own. */
+export function allContent(c: ThekrConfig): ContentItem[] {
+  const hidden = new Set(c.libraryHidden);
+  const lib: ContentItem[] = LIBRARY.map((x): ContentItem => ({ ...x, origin: 'builtin', status: hidden.has(x.id) ? 'hidden' : x.status }));
+  return lib.concat(c.content);
+}

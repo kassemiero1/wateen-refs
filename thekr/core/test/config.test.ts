@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   applyOp, defaultConfig, devModeStatus, lastThirdOfNight, publicConfig, upgradeConfig, validateConfig,
-  activeAnnouncements, themeFor, DEV_MODE_SESSION_MS, type ThekrConfig,
+  activeAnnouncements, themeFor, allContent, DEV_MODE_SESSION_MS, type ThekrConfig,
 } from '../src/config.js';
 import { buildDaySchedule } from '../src/schedule.js';
 import { ymdToEpochDay, DAY } from '../src/time.js';
@@ -36,18 +36,19 @@ test('every accepted change bumps the revision; rejected ones change nothing', (
   assert.equal(r.ok, false);
 });
 
-test('editing a religious text always puts it back to draft; approval needs source and reviewer', () => {
+test('texts need a source; manager can hide and show; old approval data migrates', () => {
   let c = defaultConfig();
-  c = ok(applyOp(c, { op: 'content.upsert', item: { id: 'd1', kind: 'dhikr', text: 'نص', source: '', status: 'approved', approvedBy: 'x', approvedAt: '2026-12-16' } }, NOW));
-  assert.equal(c.content[0]!.status, 'draft', 'cannot smuggle approved status in');
-  assert.equal(applyOp(c, { op: 'content.approve', id: 'd1', approvedBy: 'الشيخ', today: '2026-12-16' }, NOW).ok, false, 'no source');
-  c = ok(applyOp(c, { op: 'content.upsert', item: { id: 'd1', kind: 'dhikr', text: 'نص', source: 'كتاب', status: 'draft' } }, NOW));
-  assert.equal(applyOp(c, { op: 'content.approve', id: 'd1', approvedBy: ' ', today: '2026-12-16' }, NOW).ok, false, 'no reviewer');
-  c = ok(applyOp(c, { op: 'content.approve', id: 'd1', approvedBy: 'الشيخ', today: '2026-12-16' }, NOW));
-  assert.equal(c.content[0]!.status, 'approved');
-  c = ok(applyOp(c, { op: 'content.upsert', item: { ...c.content[0]!, text: 'نص معدل' } }, NOW));
-  assert.equal(c.content[0]!.status, 'draft');
-  assert.equal(c.content[0]!.approvedBy, undefined);
+  assert.equal(applyOp(c, { op: 'content.upsert', item: { id: 'd1', kind: 'dhikr', text: 'نص', source: '', status: 'active' } }, NOW).ok, false, 'source required');
+  c = ok(applyOp(c, { op: 'content.upsert', item: { id: 'd1', kind: 'dhikr', text: 'نص', source: 'كتاب', status: 'active' } }, NOW));
+  assert.equal(allContent(c).find((x) => x.id === 'd1')!.status, 'active');
+  c = ok(applyOp(c, { op: 'content.show', id: 'd1', show: false }, NOW));
+  assert.equal(c.content[0]!.status, 'hidden');
+  const old = { ...defaultConfig(), content: [{ id: 'x', kind: 'dhikr', text: 't', source: 's', status: 'draft' }, { id: 'y', kind: 'dhikr', text: 't', source: 's', status: 'retired', approvedBy: 'a', approvedAt: '2026-12-16' }] };
+  const up = upgradeConfig(old);
+  assert.deepEqual(up.content.map((x) => x.status), ['active', 'hidden']);
+  assert.equal((up.content[1] as any).approvedBy, undefined);
+  assert.equal(up.display.sound.iqamaOn, true);
+  assert.equal(up.display.sound.triggers.adhan, true);
 });
 
 test('overrides: newest of a kind wins, start-iqama clears end-prayer, old days are pruned', () => {

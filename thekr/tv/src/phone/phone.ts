@@ -3,7 +3,7 @@
 // again by the TV before it reaches the screen.
 
 import {
-  buildDaySchedule, computeState, devModeStatus, isoDate, localEpochDay, PRAYER_IDS, PRAYER_NAMES_AR,
+  allContent, buildDaySchedule, computeState, HIJRI_MONTHS_AR, devModeStatus, isoDate, localEpochDay, PRAYER_IDS, PRAYER_NAMES_AR,
   THEME_IDS, THEME_NAMES_AR, validateSettings,
   type Announcement, type ConfigOp, type ContentItem, type ContentKind, type DisplayConfig, type PrayerId,
   type Settings, type ThekrConfig,
@@ -69,7 +69,7 @@ const FIELD_AR: Record<string, string> = {
   correctionMinutes: 'تصحيح الأذان', adhanScreenMinutes: 'شاشة الأذان', prayerMinutes: 'مدة الصلاة', adhkarMinutes: 'أذكار بعد الصلاة',
   minutes: 'دقائق الإقامة', time: 'الوقت', khutbahMinutes: 'مدة الخطبة', ishaExtraMinutes: 'زيادة العشاء', hijriOffsetDays: 'تعديل الهجري',
   sunriseCorrectionMinutes: 'تصحيح الشروق', iqamaCueMinutes: 'تنبيه الإقامة', latitude: 'خط العرض', longitude: 'خط الطول',
-  title: 'العنوان', text: 'النص', source: 'المصدر', grading: 'الدرجة', approvedBy: 'اسم المراجع', startDate: 'تاريخ البداية', endDate: 'تاريخ النهاية',
+  title: 'العنوان', text: 'النص', source: 'المصدر', grading: 'الدرجة', startDate: 'تاريخ البداية', endDate: 'تاريخ النهاية',
   rotateSeconds: 'مدة البطاقة', at: 'التاريخ', until: 'المدة', offsetMs: 'الساعة',
 };
 function fieldName(path: string | undefined): string {
@@ -355,25 +355,30 @@ function tabAnn() {
 
 /* ---------------- tab: content ---------------- */
 const KIND_AR: Record<ContentKind, string> = { ayah: 'آية', hadith: 'حديث', dhikr: 'ذكر', postPrayerAdhkar: 'أذكار بعد الصلاة', reminder: 'تذكير' };
+function contentRow(it: ContentItem) {
+  const short = it.text.length > 140 ? it.text.slice(0, 140) + '…' : it.text;
+  const extra = (it.months && it.months.length ? ' · ' + it.months.map((m) => HIJRI_MONTHS_AR[m - 1]).join('، ') : '') +
+    (it.prayers && it.prayers.length ? ' · بعد ' + it.prayers.map((p) => PRAYER_NAMES_AR[p]).join('، ') : '');
+  return '<div class="row"><div class="grow"><span class="d"><span class="badge ' + (it.status === 'active' ? 'approved' : 'retired') + '">' + KIND_AR[it.kind] + '</span> ' +
+    esc(it.source) + (it.grading ? ' · ' + esc(it.grading) : '') + esc(extra) + '</span><span class="amiri">' + esc(short) + '</span></div>' +
+    '<div class="btns" style="flex-direction:column"><button class="btn ghost small" data-a="toggleContent" data-id="' + esc(it.id) + '" data-show="' + (it.status === 'active' ? '0' : '1') + '">' + (it.status === 'active' ? 'إخفاء' : 'إظهار') + '</button>' +
+    (it.origin === 'builtin' ? '' : '<button class="btn ghost small" data-a="openContent" data-id="' + esc(it.id) + '">تعديل</button>') + '</div></div>';
+}
+
 function tabContent() {
   const c = S.config!;
+  const n = N();
+  const all = allContent(c);
+  const lib = all.filter((x) => x.origin === 'builtin');
+  const own = all.filter((x) => x.origin !== 'builtin');
   let h = header('المحتوى الشرعي');
-  h += '<section class="s"><div class="card warn"><h2>لا يظهر نص على الشاشة قبل اعتماده</h2><p>أضف النص ومصدره كما هو من الكتاب، ثم يراجعه الشيخ. بعد مراجعته يضغط أي شخص لديه الرمز «اعتماد» ويكتب اسم المراجع. أي تعديل لاحق يعيد النص إلى «بانتظار الاعتماد». التطبيق لا يكتب ولا يقترح نصوصًا شرعية.</p></div>' +
-    '<div class="top-row"><h2>النصوص (' + digits(c.content.length, N()) + ')</h2><button class="btn honey small" data-a="newContent">نص جديد</button></div></section>';
-  const groups: [string, ContentItem[]][] = [
-    ['بانتظار اعتماد الشيخ', c.content.filter((x) => x.status === 'draft')],
-    ['معتمد ويظهر على الشاشة', c.content.filter((x) => x.status === 'approved')],
-    ['موقوف', c.content.filter((x) => x.status === 'retired')],
-  ];
-  for (const [title, list] of groups) {
-    if (!list.length) continue;
-    h += '<section class="s"><h3>' + title + '</h3><div class="card flush">' + list.map((it) =>
-      '<div class="row"><div class="grow"><span class="d"><span class="badge ' + it.status + '">' + KIND_AR[it.kind] + '</span> ' + esc(it.source || 'بدون مصدر') + (it.approvedBy ? ' · اعتمده ' + esc(it.approvedBy) : '') + '</span>' +
-      '<span class="amiri">' + esc(it.text.length > 140 ? it.text.slice(0, 140) + '…' : it.text) + '</span></div>' +
-      '<button class="btn ghost small" data-a="openContent" data-id="' + esc(it.id) + '">فتح</button></div>').join('') + '</div></section>';
-  }
-  if (!c.content.length) h += '<section class="s"><div class="card"><p>لا توجد نصوص بعد. حتى تُعتمد نصوص يظهر على الشاشة مكان فارغ مكتوب عليه «بانتظار اعتماد الشيخ».</p></div></section>';
-  return h;
+  h += '<section class="s"><p class="help">كل نص يظهر على الشاشة مع مصدره. يمكنك إخفاء أي نص أو إظهاره، وإضافة نصوص المسجد. النصوص الخاصة بشهر معيّن (مثل رجب أو رمضان) تظهر في شهرها فقط.</p>' +
+    '<div class="top-row"><h2>نصوص المسجد (' + digits(own.length, n) + ')</h2><button class="btn honey small" data-a="newContent">نص جديد</button></div>';
+  h += own.length ? '<div class="card flush">' + own.map(contentRow).join('') + '</div>' : '<div class="card"><p>لم تُضف نصوص بعد.</p></div>';
+  h += '</section><section class="s"><h2>المكتبة المدمجة (' + digits(lib.length, n) + ')</h2>';
+  h += lib.length ? '<div class="card flush">' + lib.map(contentRow).join('') + '</div>'
+    : '<div class="card"><p>المكتبة المدمجة قيد الإعداد من المصادر المحددة (تفسير السعدي، الأربعين النووية، الصحيحين، كتاب التوحيد وغيرها). ستصل في تحديث قادم للتطبيق، ويمكنك إخفاء أي نص منها.</p></div>';
+  return h + '</section>';
 }
 
 /* ---------------- tab: prayer settings ---------------- */
@@ -466,6 +471,18 @@ function tabMore() {
     '<label class="chk"><input id="d_wx" type="checkbox"' + (d.weather.enabled ? ' checked' : '') + '>الطقس (يحتاج إنترنت، يختفي دونه)</label>' +
     '<label class="f">مدة كل بطاقة (ثوانٍ)<input id="d_rot" type="number" min="5" max="300" value="' + d.rotateSeconds + '"></label>' +
     '<button class="btn primary" data-a="saveDisplay">حفظ</button></div></section>';
+  const sd = d.sound;
+  const chk = (id: string, on: boolean, label: string) => '<label class="chk"><input id="' + id + '" type="checkbox"' + (on ? ' checked' : '') + '>' + label + '</label>';
+  h += '<section class="s"><h3>الأصوات</h3><div class="card"><p>نغمتان هادئتان من سماعات التلفاز، لكل منهما تشغيل ومستوى مستقل. لا يوجد صوت أذان.</p>' +
+    '<h2>نغمة التنبيه</h2><p class="help">نقرتان قصيرتان خفيفتان.</p>' + chk('s_aon', sd.alertOn, 'مفعّلة') +
+    '<label class="f">المستوى <span class="h">يضاف إلى مستوى صوت التلفاز</span><input id="s_avol" type="range" min="0" max="100" step="5" value="' + sd.alertVolume + '"></label>' +
+    '<p class="help">تُعزف عند:</p>' + chk('s_tadhan', sd.triggers.adhan, 'دخول وقت الأذان') + chk('s_turgent', sd.triggers.urgent, 'ظهور تنبيه عاجل') +
+    chk('s_tann', sd.triggers.announcement, 'إضافة إعلان جديد') + chk('s_tsoon', sd.triggers.iqamaSoon, 'قبل الإقامة بدقيقة') +
+    '<button class="btn ghost small" data-a="testSound" data-k="alert">جرّب نغمة التنبيه</button>' +
+    '<h2>نغمة الإقامة</h2><p class="help">ثلاث نغمات هابطة أطول، مختلفة تمامًا عن التنبيه. تُعزف عند الإقامة فقط.</p>' + chk('s_ion', sd.iqamaOn, 'مفعّلة') +
+    '<label class="f">المستوى<input id="s_ivol" type="range" min="0" max="100" step="5" value="' + sd.iqamaVolume + '"></label>' +
+    '<button class="btn ghost small" data-a="testSound" data-k="iqama">جرّب نغمة الإقامة</button>' +
+    '<button class="btn primary" data-a="saveSound">حفظ الأصوات</button></div></section>';
   const loc = c.settings.location;
   h += '<section class="s"><h3>الموقع</h3><div class="card"><p>تُحسب الأوقات من هذا الموقع. الافتراضي: الرياض. غيّره فقط إذا كان المسجد في مدينة أخرى.</p>' +
     '<label class="f">المدينة<input id="l_city" type="text" maxlength="40" value="' + esc(loc.city) + '"></label>' +
@@ -475,6 +492,11 @@ function tabMore() {
   h += '<section class="s"><h3>الساعة</h3><div class="card"><p>وقت الشاشة <span class="num">' + tt(tvNow()) + '</span>' + (c.system.clockOffsetMs ? ' (مصحّح بـ ' + esc(fmtSkew(c.system.clockOffsetMs)) + ')' : '') + '. ' +
     (Math.abs(skew) < 60000 ? 'مطابق لجوالك.' : 'يختلف عن جوالك بـ ' + esc(fmtSkew(skew)) + '.') + '</p>' +
     '<div class="btns"><button class="btn ghost" data-a="syncClock">اضبط وقت الشاشة من جوالي</button>' + (c.system.clockOffsetMs ? '<button class="btn ghost" data-a="clearClock">إلغاء التصحيح</button>' : '') + '</div></div></section>';
+  const demos: [string, string][] = [['tour', 'جولة على كل الحالات'], ['adhan', 'الأذان'], ['iqamaCountdown', 'العد للإقامة'], ['iqama', 'الإقامة'], ['prayer', 'الصلاة قائمة'], ['adhkar', 'أذكار بعد الصلاة'], ['friday', 'خطبة الجمعة'], ['ramadan', 'رمضان'], ['night', 'المظهر الليلي'], ['urgent', 'تنبيه عاجل'], ['devMode', 'تنبيه وضع المطوّر']];
+  h += '<section class="s"><h3>وضع التجربة</h3><div class="card"><p>اعرض أي حالة على الشاشة الآن لمدة دقيقة لتجربتها، مع أصواتها. اختر «في يوم من رمضان» أو «في يوم جمعة» لتراها في ذلك اليوم (مثل: رمضان + الصلاة قائمة). لا يغيّر الإعدادات ولا الأوقات الحقيقية. الجولة تعرض كل الحالات تباعًا (نحو ٣ دقائق).</p>' +
+    '<label class="chk"><input id="dm_ram" type="checkbox">في يوم من رمضان</label><label class="chk"><input id="dm_fri" type="checkbox">في يوم جمعة</label>' +
+    '<div class="grid2">' + demos.map(([k, n]) => '<button class="btn ghost small" data-a="demo" data-k="' + k + '">' + n + '</button>').join('') + '</div>' +
+    '<button class="btn danger small" data-a="demo" data-k="stop">إنهاء التجربة</button></div></section>';
   h += healthCard();
   h += '<section class="s"><h3>الأمان</h3><div class="card"><button class="btn ghost" data-a="changePin">تغيير الرمز السري</button><button class="btn ghost" data-a="logout">تسجيل الخروج من هذا الجوال</button>' +
     '<p>نسيت الرمز؟ اضغط OK في جهاز التحكم واختر «إعادة تعيين رمز الجوال».</p></div></section>';
@@ -516,25 +538,19 @@ function renderSheet(): string {
       '<label class="f">يظهر لمدة<select id="u_dur"><option value="30">٣٠ دقيقة</option><option value="60" selected>ساعة</option><option value="120">ساعتان</option><option value="240">٤ ساعات</option><option value="720">١٢ ساعة</option><option value="1440">يوم</option><option value="4320">٣ أيام</option></select></label>' +
       '<div class="btns"><button class="btn danger" data-a="saveUrgent">إظهار على الشاشة</button><button class="btn ghost" data-a="close">إلغاء</button></div>';
   } else if (sh.kind === 'content') {
-    const it: ContentItem = sh.data || { id: '', kind: 'dhikr', text: '', source: '', status: 'draft' };
+    const it: ContentItem = sh.data || { id: '', kind: 'dhikr', text: '', source: '', status: 'active' };
     const kinds = (Object.keys(KIND_AR) as ContentKind[]).map((k) => '<option value="' + k + '"' + (it.kind === k ? ' selected' : '') + '>' + KIND_AR[k] + '</option>').join('');
-    h = '<h2>' + (it.id ? 'نص' : 'نص جديد') + (it.id ? ' <span class="badge ' + it.status + '">' + (it.status === 'approved' ? 'معتمد' : it.status === 'retired' ? 'موقوف' : 'بانتظار الاعتماد') + '</span>' : '') + '</h2>' +
-      (it.status === 'approved' ? '<p class="help">اعتمده ' + esc(it.approvedBy || '') + ' في ' + esc(it.approvedAt || '') + '. أي تعديل يعيده إلى «بانتظار الاعتماد».</p>' : '') +
+    const months = HIJRI_MONTHS_AR.map((m, i) => '<label class="chk"><input type="checkbox" class="c_month" value="' + (i + 1) + '"' + (it.months && it.months.includes(i + 1) ? ' checked' : '') + '>' + m + '</label>').join('');
+    const prs = PRAYER_IDS.map((p) => '<label class="chk"><input type="checkbox" class="c_pr" value="' + p + '"' + (it.prayers && it.prayers.includes(p) ? ' checked' : '') + '>' + PRAYER_NAMES_AR[p] + '</label>').join('');
+    h = '<h2>' + (it.id ? 'تعديل نص' : 'نص جديد') + '</h2>' +
       '<label class="f">النوع<select id="c_kind">' + kinds + '</select></label>' +
       '<label class="f">النص كما في المصدر<textarea id="c_text" class="amiri" maxlength="1200">' + esc(it.text) + '</textarea></label>' +
-      '<label class="f">المصدر <span class="h">الكتاب ورقم الحديث أو السورة والآية</span><input id="c_src" type="text" maxlength="200" value="' + esc(it.source) + '"></label>' +
-      '<label class="f">الدرجة (للأحاديث)<input id="c_grade" type="text" maxlength="80" value="' + esc(it.grading || '') + '"></label>' +
-      '<div class="btns"><button class="btn primary" data-a="saveContent" data-id="' + esc(it.id) + '">حفظ كمسودة</button>' + (it.id ? '<button class="btn danger" data-a="delContent" data-id="' + esc(it.id) + '">حذف</button>' : '') + '<button class="btn ghost" data-a="close">إلغاء</button></div>';
-    if (it.id && it.status !== 'approved' && !it.source.trim()) {
-      h += '<div class="card warn"><h2>اعتماد بعد مراجعة الشيخ</h2><p>لا يمكن اعتماد نص بلا مصدر. اكتب المصدر في خانة «المصدر» أعلاه (الكتاب ورقم الحديث، أو السورة والآية)، ثم اضغط «حفظ كمسودة»، وبعدها يظهر زر الاعتماد.</p></div>';
-    } else if (it.id && it.status !== 'approved') {
-      h += '<div class="card"><h2>اعتماد بعد مراجعة الشيخ</h2><p>اعتمد فقط نصًا راجعه الشيخ مع مصدره. سيظهر على الشاشة باسم المراجع وتاريخ اليوم.</p>' +
-        '<label class="f">اسم المراجع<input id="c_by" type="text" maxlength="80" value="' + esc(LS.get('reviewer') || '') + '"></label>' +
-        '<label class="chk"><input id="c_conf" type="checkbox">راجع الشيخ النص والمصدر كما هما أعلاه</label>' +
-        '<button class="btn honey" data-a="approveContent" data-id="' + esc(it.id) + '">اعتماد وإظهار على الشاشة</button></div>';
-    } else if (it.status === 'approved') {
-      h += '<button class="btn ghost" data-a="retireContent" data-id="' + esc(it.id) + '">إيقاف عرضه</button>';
-    }
+      '<label class="f">المصدر (مطلوب) <span class="h">الكتاب ورقم الحديث أو الصفحة، أو السورة والآية</span><input id="c_src" type="text" maxlength="200" value="' + esc(it.source) + '"></label>' +
+      '<label class="f">الدرجة <span class="h">للأحاديث، مثل: متفق عليه، رواه البخاري</span><input id="c_grade" type="text" maxlength="80" value="' + esc(it.grading || '') + '"></label>' +
+      '<details><summary class="f">يظهر في أشهر محددة فقط (اختياري)</summary><div class="two">' + months + '</div></details>' +
+      '<details><summary class="f">أذكار بعد صلوات محددة فقط (اختياري)</summary><div class="two">' + prs + '</div></details>' +
+      '<label class="chk"><input id="c_on" type="checkbox"' + (it.status !== 'hidden' ? ' checked' : '') + '>يظهر على الشاشة</label>' +
+      '<div class="btns"><button class="btn primary" data-a="saveContent" data-id="' + esc(it.id) + '">حفظ</button>' + (it.id ? '<button class="btn danger" data-a="delContent" data-id="' + esc(it.id) + '">حذف</button>' : '') + '<button class="btn ghost" data-a="close">إلغاء</button></div>';
   } else if (sh.kind === 'iqToday') {
     const id = sh.data as PrayerId;
     const d = buildDaySchedule(c.settings, localEpochDay(tvNow(), OFF()), c.overrides);
@@ -613,26 +629,19 @@ async function action(a: string, el: HTMLElement) {
     case 'newContent': S.sheet = { kind: 'content' }; render(); return;
     case 'openContent': S.sheet = { kind: 'content', data: c.content.find((x) => x.id === id) }; render(); return;
     case 'saveContent': {
-      const item: ContentItem = { id: id || uid(), kind: val('c_kind') as ContentKind, text: val('c_text').trim(), source: val('c_src').trim(), status: 'draft' };
+      const text = val('c_text').trim(); const src = val('c_src').trim();
+      if (!text) { markField('c_text', true); toast('اكتب النص', true); return; }
+      if (!src) { markField('c_src', true); toast('اكتب المصدر: الكتاب ورقم الحديث، أو السورة والآية', true); return; }
+      const months = Array.prototype.slice.call(document.querySelectorAll('.c_month:checked')).map((e: HTMLInputElement) => Number(e.value));
+      const prayers = Array.prototype.slice.call(document.querySelectorAll('.c_pr:checked')).map((e: HTMLInputElement) => e.value as PrayerId);
+      const item: ContentItem = { id: id || uid(), kind: val('c_kind') as ContentKind, text, source: src, status: checked('c_on') ? 'active' : 'hidden' };
       const g = val('c_grade').trim(); if (g) item.grading = g;
-      if (await op({ op: 'content.upsert', item }, 'حُفظ كمسودة بانتظار الاعتماد')) { S.sheet = { kind: 'content', data: S.config!.content.find((x) => x.id === item.id) }; render(); }
+      if (months.length) item.months = months;
+      if (prayers.length) item.prayers = prayers;
+      await op({ op: 'content.upsert', item }, item.status === 'active' ? 'حُفظ ويظهر على الشاشة' : 'حُفظ (مخفي)');
       return;
     }
-    case 'approveContent': {
-      const saved = c.content.find((x) => x.id === id);
-      if (!saved || !saved.source.trim() || val('c_src').trim() !== saved.source.trim() || val('c_text').trim() !== saved.text.trim()) {
-        markField('c_src', !val('c_src').trim());
-        toast(!val('c_src').trim() ? 'اكتب المصدر في خانة «المصدر» ثم اضغط «حفظ كمسودة»' : 'اضغط «حفظ كمسودة» أولًا ثم اعتمد', true);
-        return;
-      }
-      const by = val('c_by').trim();
-      if (!by) { markField('c_by', true); toast('اكتب اسم المراجع', true); return; }
-      if (!checked('c_conf')) { toast('أكّد أن الشيخ راجع النص والمصدر', true); return; }
-      LS.set('reviewer', by);
-      await op({ op: 'content.approve', id, approvedBy: by, today: todayIso() }, 'اعتُمد ويظهر على الشاشة');
-      return;
-    }
-    case 'retireContent': await op({ op: 'content.retire', id }, 'أُوقف عرضه'); return;
+    case 'toggleContent': await op({ op: 'content.show', id, show: el.getAttribute('data-show') === '1' }, el.getAttribute('data-show') === '1' ? 'يظهر على الشاشة' : 'أُخفي'); return;
     case 'delContent': confirmThen('حذف النص؟', 'لا يمكن التراجع.', 'حذف', () => { void op({ op: 'content.delete', id }, 'حُذف'); }); return;
     case 'iqToday': S.sheet = { kind: 'iqToday', data: pid }; render(); return;
     case 'saveIqToday': await op({ op: 'override.add', override: { kind: 'iqamaTime', date: todayIso(), prayer: pid, time: val('o_time') } }, 'عُدّلت إقامة اليوم'); return;
@@ -648,10 +657,27 @@ async function action(a: string, el: HTMLElement) {
       await op({ op: 'mosque', mosque: { name: val('m_name'), subtitle: val('m_sub'), notice: val('m_notice'), khutbahTitle: val('m_kt'), khatib: val('m_kb') } });
       return;
     case 'saveDisplay': {
-      const d: DisplayConfig = { theme: val('d_theme') as DisplayConfig['theme'], dayTheme: val('d_day') as DisplayConfig['dayTheme'], nightTheme: val('d_night') as DisplayConfig['nightTheme'], numerals: val('d_num') as DisplayConfig['numerals'], clock24: checked('d_24'), showSeconds: checked('d_sec'), showLastThird: checked('d_lt'), rotateSeconds: intVal('d_rot'), weather: { enabled: checked('d_wx') } };
+      const d: DisplayConfig = { theme: val('d_theme') as DisplayConfig['theme'], dayTheme: val('d_day') as DisplayConfig['dayTheme'], nightTheme: val('d_night') as DisplayConfig['nightTheme'], numerals: val('d_num') as DisplayConfig['numerals'], clock24: checked('d_24'), showSeconds: checked('d_sec'), showLastThird: checked('d_lt'), rotateSeconds: intVal('d_rot'), weather: { enabled: checked('d_wx') }, sound: c.display.sound };
       await op({ op: 'display', display: d });
       return;
     }
+    case 'demo':
+      try {
+        const j = await call('/api/demo', { scenario: el.getAttribute('data-k'), ramadan: checked('dm_ram'), friday: checked('dm_fri') });
+        toast(j.delivered ? (el.getAttribute('data-k') === 'stop' ? 'انتهت التجربة' : 'تظهر الآن على الشاشة') : 'الشاشة غير متصلة الآن', !j.delivered);
+      } catch (e) { toast((e as Error).message, true); }
+      return;
+    case 'saveSound':
+      await op({ op: 'display', display: { ...c.display, sound: { alertOn: checked('s_aon'), alertVolume: intVal('s_avol'), iqamaOn: checked('s_ion'), iqamaVolume: intVal('s_ivol'),
+        triggers: { adhan: checked('s_tadhan'), urgent: checked('s_turgent'), announcement: checked('s_tann'), iqamaSoon: checked('s_tsoon') } } } }, 'حُفظت الأصوات');
+      return;
+    case 'testSound':
+      try {
+        const k = el.getAttribute('data-k');
+        const j = await call('/api/sound-test', { kind: k, volume: intVal(k === 'iqama' ? 's_ivol' : 's_avol') });
+        toast(j.delivered ? 'تُعزف الآن على التلفاز' : 'الشاشة غير متصلة الآن', !j.delivered);
+      } catch (e) { toast((e as Error).message, true); }
+      return;
     case 'useGps':
       if (!navigator.geolocation) { toast('الجوال لا يدعم تحديد الموقع هنا', true); return; }
       navigator.geolocation.getCurrentPosition((p) => {

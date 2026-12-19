@@ -2,7 +2,7 @@
 // strings, so the same code runs in tests and on the TV.
 
 import {
-  activeAnnouncements, buildDaySchedule, computeState, devModeStatus, displayableContent,
+  activeAnnouncements, allContent, buildDaySchedule, computeState, devModeStatus, displayableContent,
   lastThirdOfNight, PRAYER_NAMES_AR, themeFor, DAY,
   type ContentItem, type DisplayState, type PrayerId, type ThekrConfig, type ThemeId,
 } from '../../../core/src/index.js';
@@ -38,7 +38,7 @@ export interface Frame {
   state: DisplayState;
 }
 
-const PLACEHOLDER_NOTE = 'بانتظار اعتماد الشيخ';
+const PLACEHOLDER_NOTE = 'لم يُضف نص بعد';
 
 function chip(text: string, note?: string) {
   return '<div class="chip-row"><span class="chip">' + esc(text) + '</span>' + (note ? '<span class="chip-note">' + esc(note) + '</span>' : '') + '</div>';
@@ -76,7 +76,7 @@ function normalCards(inp: ViewInput, st: DisplayState): Card[] {
 
   if (today.ramadan && now >= today.prayers.fajr.adhan && now < today.prayers.maghrib.adhan) {
     const rDay = st.hijri.month === 9 ? st.hijri.day : null;
-    const ramadanContent = displayableContent(c.content, 'reminder');
+    const ramadanContent = displayableContent(allContent(c), 'reminder', { hijriMonth: st.hijri.month });
     cards.push({
       key: 'ramadan',
       html: chip('رمضان', rDay ? 'اليوم ' + digits(rDay, n) + ' من رمضان' : '') +
@@ -102,14 +102,14 @@ function normalCards(inp: ViewInput, st: DisplayState): Card[] {
     });
   }
 
-  const items = displayableContent(c.content).filter((i) => i.kind !== 'postPrayerAdhkar');
-  for (const it of items) cards.push({ key: 'c:' + it.id + ':' + it.approvedAt, html: contentCard(it) });
+  const items = displayableContent(allContent(c), undefined, { hijriMonth: st.hijri.month }).filter((i) => i.kind !== 'postPrayerAdhkar');
+  for (const it of items) cards.push({ key: 'c:' + it.id + ':' + it.text.length, html: contentCard(it) });
 
   if (!items.length) {
     cards.push({
       key: 'pending',
       html: chip('آيات وأحاديث وأذكار', PLACEHOLDER_NOTE) +
-        pendingSlot('مساحة النصوص الشرعية', 'تظهر هنا النصوص بعد أن يراجعها الشيخ ويعتمدها من لوحة الجوال. لا يعرض التطبيق أي نص غير معتمد.'),
+        pendingSlot('مساحة النصوص الشرعية', 'تظهر هنا الآيات والأحاديث والأذكار مع مصادرها. أضفها أو فعّلها من لوحة الجوال: المحتوى.'),
     });
   }
 
@@ -157,7 +157,7 @@ function fridayHtml(inp: ViewInput, st: DisplayState, live: boolean) {
   const off = c.settings.location.utcOffsetMinutes;
   const t = (ms: number) => timeText(ms, off, c.display.clock24, n);
   const slot = st.today.prayers.dhuhr;
-  const reminders = displayableContent(c.content, 'reminder');
+  const reminders = displayableContent(allContent(c), 'reminder', { hijriMonth: st.hijri.month });
   const title = c.mosque.khutbahTitle.trim();
   return chip(live ? 'خطبة الجمعة' : 'يوم الجمعة', live ? 'الإقامة بعد ' + countdown(slot.iqama - inp.now, n) : '') +
     '<div class="center-stack friday">' +
@@ -207,16 +207,16 @@ function mainFor(inp: ViewInput, st: DisplayState): { key: string; html: string 
     };
   }
   if (st.mode === 'adhkar') {
-    const items = displayableContent(c.content, 'postPrayerAdhkar');
+    const items = displayableContent(allContent(c), 'postPrayerAdhkar', { hijriMonth: st.hijri.month, prayer: st.prayer });
     if (!items.length) {
-      return { key: 'adhkar:pending', html: chip('أذكار بعد الصلاة', PLACEHOLDER_NOTE) + pendingSlot('أذكار بعد الصلاة', 'تظهر هنا الأذكار واحدًا تلو الآخر بعد اعتمادها من الشيخ في لوحة الجوال.') };
+      return { key: 'adhkar:pending', html: chip('أذكار بعد الصلاة', PLACEHOLDER_NOTE) + pendingSlot('أذكار بعد الصلاة', 'تظهر هنا الأذكار واحدًا تلو الآخر مع مصادرها. أضفها من لوحة الجوال: المحتوى.') };
     }
     const page = Math.floor(now / Math.max(8000, rotateMs / 2)) % items.length;
     const it = items[page]!;
     return {
       key: 'adhkar:' + it.id + ':' + page,
       html: chip('أذكار بعد الصلاة', '') + '<div class="center-stack full"><div class="approved-text dhikr">' + esc(it.text) + '</div>' +
-        '<div class="approved-src">' + esc(it.source) + '</div>' + dots(items.length, page) + '</div>',
+        '<div class="approved-src">' + esc(it.source + (it.grading ? ' · ' + it.grading : '')) + '</div>' + dots(items.length, page) + '</div>',
     };
   }
 

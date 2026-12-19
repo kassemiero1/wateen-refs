@@ -10,6 +10,8 @@ import { buildFrame, type Frame } from './view.js';
 import { addEvent, healthSummary, loadHealth, saveHealth, tickHealth, type HealthLog } from './health.js';
 import { countdown, daysText, digits, esc, timeText } from '../shared/format.js';
 import { fetchWeather, type Weather } from '../shared/weather.js';
+import { audioBlocked, audioState, playSound, soundLog, unlockAudio } from './sound.js';
+import { DEMO_NAMES, TOUR, demoConfig, demoLabel, startDemo, type DemoOptions, type DemoScenario, type DemoState } from './demo.js';
 
 declare const qrcode: any;
 declare const __THEKR_VERSION__: string;
@@ -34,7 +36,31 @@ function saveConfig(c: ThekrConfig) {
   lastFrameKeys = {};
 }
 
-const now = () => Date.now() + (config.system.clockOffsetMs || 0);
+const realNow = () => Date.now() + (config.system.clockOffsetMs || 0);
+let demo: DemoState | null = null;
+let tourQueue: DemoScenario[] = [];
+const now = () => realNow() + (demo ? demo.offsetMs : 0);
+
+let tourOptions: DemoOptions = {};
+function runDemo(scenario: DemoScenario, options: DemoOptions = {}) {
+  if (scenario === 'tour') { tourQueue = TOUR.slice(); tourOptions = options; nextTourStep(); return; }
+  tourQueue = [];
+  demo = startDemo(config, scenario, realNow(), 60, options);
+  prevMode = null; // no sound for the jump itself
+  lastFrameKeys = {};
+  toast('وضع التجربة: ' + demoLabel(demo));
+}
+function nextTourStep() {
+  const s = tourQueue.shift();
+  if (!s) { endDemo(); return; }
+  demo = startDemo(config, s, realNow(), 18, tourOptions);
+  prevMode = null;
+  lastFrameKeys = {};
+}
+function endDemo() {
+  demo = null; tourQueue = []; prevMode = null; lastFrameKeys = {};
+  toast('انتهى وضع التجربة');
+}
 
 let health: HealthLog = loadHealth(storage, Date.now());
 saveHealth(storage, health);
@@ -138,8 +164,13 @@ function openEvents() {
         health.serviceStarts++;
         conn.startedAt = ev.startedAt;
       }
+    } else if (ev.type === 'demo' && typeof ev.scenario === 'string') {
+      if (ev.scenario === 'stop') endDemo();
+      else if ((DEMO_NAMES as any)[ev.scenario]) runDemo(ev.scenario as DemoScenario, { ramadan: !!ev.ramadan, friday: !!ev.friday });
+    } else if (ev.type === 'sound' && (ev.kind === 'alert' || ev.kind === 'iqama')) {
+      playSound(ev.kind, ev.kind === 'alert' ? (typeof ev.volume === 'number' ? ev.volume : config.display.sound.alertVolume) : (typeof ev.volume === 'number' ? ev.volume : config.display.sound.iqamaVolume));
     } else if (ev.type === 'config' && ev.config) {
-      if (ev.config.rev >= config.rev) saveConfig(upgradeConfig(ev.config));
+      if (ev.config.rev >= config.rev) { const old = config; saveConfig(upgradeConfig(ev.config)); announcementSound(old, config); }
     }
   };
   es.onerror = () => {
@@ -211,14 +242,22 @@ function setHtml(id: string, key: string, html: string, fade = false) {
 }
 
 function render() {
+  if (demo && Date.now() >= demo.endsAt) { if (tourQueue.length) nextTourStep(); else endDemo(); }
   const t = now();
+  const vc = demo ? demoConfig(config, demo, t) : config;
+  const snd = config.display.sound;
+  $('audioNote').classList.toggle('hidden', !((snd.alertOn || snd.iqamaOn) && audioBlocked()));
+  const badge = document.getElementById('demoBadge')!;
+  badge.classList.toggle('hidden', !demo);
+  if (demo) badge.textContent = 'وضع التجربة · ' + demoLabel(demo) + ' · ' + Math.max(0, Math.ceil((demo.endsAt - Date.now()) / 1000)) + ' ث · رجوع للإنهاء';
   let f: Frame;
   try {
-    f = buildFrame({ config, now: t, weather, online: navigator.onLine });
+    f = buildFrame({ config: vc, now: t, weather, online: navigator.onLine });
   } catch (e) {
     $('mainInner').textContent = 'خطأ في الحساب: ' + String((e as Error).message || e);
     return;
   }
+  soundsFor(f, t);
   lastFrame = f;
   const themeClass = 'theme-' + f.theme;
   if (document.body.className !== themeClass) document.body.className = themeClass;
@@ -253,6 +292,38 @@ function render() {
   $('prayerScreen').classList.toggle('hidden', !f.prayerScreen);
   if (f.prayerScreen) setText('prayerClock', timeText(t, config.settings.location.utcOffsetMinutes, config.display.clock24, config.display.numerals));
   if (overlayOpen) renderOverlay();
+}
+
+/* ---------------- sounds on state changes ---------------- */
+let prevMode: string | null = null;
+let prevUrgent = '';
+let prevSoonKey = '';
+function soundsFor(f: Frame, t: number) {
+  const mode = f.state.mode;
+  const s = (demo ? demoConfig(config, demo, t) : config).display.sound;
+  const uc = demo ? demoConfig(config, demo, t) : config;
+  const urgent = uc.urgent && uc.urgent.until > t ? uc.urgent.text : '';
+  const alert = () => { if (s.alertOn) playSound('alert', s.alertVolume); };
+  if (prevMode !== null) {
+    const iqamaNow = (mode === 'iqama' || mode === 'prayer') && prevMode !== 'iqama' && prevMode !== 'prayer';
+    if (iqamaNow && s.iqamaOn) playSound('iqama', s.iqamaVolume);
+    else if (mode === 'adhan' && prevMode !== 'adhan' && s.triggers.adhan) alert();
+    else if (urgent && urgent !== prevUrgent && s.triggers.urgent) alert();
+    else if (mode === 'iqamaCountdown' && s.triggers.iqamaSoon && f.state.countdownTo - t <= 60000) {
+      const k = String(f.state.countdownTo);
+      if (prevSoonKey !== k) { prevSoonKey = k; alert(); }
+    }
+  }
+  prevMode = mode;
+  prevUrgent = urgent;
+}
+
+/** Called when a new config arrives: a newly added announcement can play the alert. */
+function announcementSound(oldC: ThekrConfig, newC: ThekrConfig) {
+  const s = newC.display.sound;
+  if (!s.alertOn || !s.triggers.announcement) return;
+  const old = new Set(oldC.announcements.map((a) => a.id));
+  if (newC.announcements.some((a) => a.enabled && !old.has(a.id))) playSound('alert', s.alertVolume);
 }
 
 function loop() {
@@ -323,6 +394,7 @@ function menuItems(): Item[] {
     label: 'رابط جديد للجوال', detail: 'يُخرج كل الجوالات المتصلة', enabled: connState === 'ok', confirm: true,
     run: () => api('/api/app/new-link', {}).then((j) => { if (conn) conn.url = j.url || conn.url; toast('أُنشئ رابط جديد'); }, (e) => toast('تعذّر: ' + e.message)),
   });
+  items.push({ label: demo ? 'إنهاء وضع التجربة' : 'جولة تجريبية على كل الحالات', detail: demo ? '' : 'نحو ٣ دقائق، لا يغيّر الإعدادات', enabled: true, run: () => (demo ? endDemo() : runDemo('tour')) });
   items.push({ label: 'التشخيص والموثوقية', enabled: true, run: () => { overlayPage = 'diag'; renderOverlay(); } });
   items.push({ label: 'إغلاق', enabled: true, run: closeOverlay });
   return items;
@@ -358,6 +430,7 @@ function diagHtml() {
     row('انقطاعات', h.gaps + ' · أطولها ' + fmtDur(h.longestGapMs)) +
     row('انقطاع الخدمة / الشبكة', h.serviceLost + ' / ' + h.offlineCount) +
     row('قفزات الساعة', String(h.clockJumps) + (config.system.clockOffsetMs ? ' · تصحيح ' + Math.round(config.system.clockOffsetMs / 1000) + ' ث' : '')) +
+    row('الصوت', 'التنبيه ' + (config.display.sound.alertOn ? config.display.sound.alertVolume + '%' : 'متوقف') + ' · الإقامة ' + (config.display.sound.iqamaOn ? config.display.sound.iqamaVolume + '%' : 'متوقف') + ' · ' + esc(audioState())) +
     row('الطقس', config.display.weather.enabled ? h.weatherOk + ' نجاح / ' + h.weatherFail + ' فشل · Open-Meteo' : 'متوقف') +
     row('وضع المطوّر', dm.known ? 'ينتهي ' + esc(timeText(dm.expiresAt!, off, true, 'latin')) + ' ' + esc(new Date(dm.expiresAt! + off * 60000).toISOString().slice(0, 10)) : 'لم يُسجَّل تاريخ التجديد') +
     '</table><div class="ov-small" style="margin-top:12px">' + (ev || '') + '</div></div>' +
@@ -388,9 +461,11 @@ function openOverlay() { overlayOpen = true; overlayPage = 'menu'; confirmIdx = 
 function closeOverlay() { overlayOpen = false; $('overlay').classList.add('hidden'); }
 
 document.addEventListener('keydown', (e) => {
+  unlockAudio();
   const k = e.keyCode;
   const BACK = k === 461 || k === 27 || k === 8;
   const OK = k === 13;
+  if (!overlayOpen && demo && BACK) { endDemo(); e.preventDefault(); return; }
   if (!overlayOpen) {
     if (OK || k === 38 || k === 40) { openOverlay(); e.preventDefault(); }
     return;
@@ -426,6 +501,7 @@ function boot() {
   fit();
   window.addEventListener('resize', fit);
   if (!storage) addEvent(health, { at: Date.now(), type: 'storageError', detail: 'localStorage unavailable' });
+  unlockAudio();
   loop();
   connect();
   refreshWeather();
@@ -441,7 +517,7 @@ function boot() {
 }
 
 // Exposed for automated screenshot tests in a desktop browser.
-(window as any).__thekr = { setNowOffset: (ms: number) => { config.system.clockOffsetMs = ms; lastFrameKeys = {}; render(); }, render, get config() { return config; }, set config(c: ThekrConfig) { saveConfig(c); render(); } };
+(window as any).__thekr = { soundLog, get demo() { return demo; }, setNowOffset: (ms: number) => { config.system.clockOffsetMs = ms; lastFrameKeys = {}; render(); }, render, get config() { return config; }, set config(c: ThekrConfig) { saveConfig(c); render(); } };
 void PRAYER_IDS; void publicConfig; void digits; void todayIso;
 
 document.addEventListener('DOMContentLoaded', boot);
