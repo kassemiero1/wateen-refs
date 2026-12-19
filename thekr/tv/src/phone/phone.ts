@@ -98,7 +98,7 @@ async function op(o: ConfigOp, okText = 'تم الحفظ') {
     const j = await call('/api/op', { op: o });
     S.config = j.config;
     toast(okText);
-    S.sheet = null;
+    if (!(S.sheet && S.sheet.kind === 'viewContent' && (o.op === 'content.show' || o.op === 'content.pin'))) S.sheet = null;
     render();
     return true;
   } catch (e) {
@@ -387,7 +387,7 @@ function contentRow(it: ContentItem) {
     (it.prayers && it.prayers.length ? ' · بعد ' + it.prayers.map((p) => PRAYER_NAMES_AR[p]).join('، ') : '');
   const q = (it.text + ' ' + it.source + ' ' + (it.title || '') + ' ' + (it.narrator || '')).toLowerCase();
   const on = it.status === 'active';
-  return '<div class="row crow" data-q="' + esc(q) + '"><div class="grow"><span class="d"><span class="badge ' + (on ? 'approved' : 'retired') + '">' + (on ? 'ظاهر' : 'مخفي') + '</span> ' +
+  return '<div class="row crow" data-q="' + esc(q) + '"><div class="grow tap" data-a="viewContent" data-id="' + esc(it.id) + '"><span class="d"><span class="badge ' + (on ? 'approved' : 'retired') + '">' + (on ? 'ظاهر' : 'مخفي') + '</span> ' +
     (it.pinned ? '<span class="badge pin">مثبّت</span> ' : '') + KIND_AR[it.kind] + ' · ' +
     esc(it.source) + (it.grading ? ' · ' + esc(it.grading) : '') + esc(extra) + '</span><span class="amiri">' + esc(short) + '</span></div>' +
     '<div class="btns" style="flex-direction:column"><button class="btn ghost small" data-a="toggleContent" data-id="' + esc(it.id) + '" data-show="' + (on ? '0' : '1') + '">' + (on ? 'إخفاء' : 'إظهار') + '</button>' +
@@ -617,6 +617,28 @@ function renderSheet(): string {
       '<details><summary class="f">أذكار بعد صلوات محددة فقط (اختياري)</summary><div class="two">' + prs + '</div></details>' +
       '<label class="chk"><input id="c_on" type="checkbox"' + (it.status !== 'hidden' ? ' checked' : '') + '>يظهر على الشاشة</label>' +
       '<div class="btns"><button class="btn primary" data-a="saveContent" data-id="' + esc(it.id) + '">حفظ</button>' + (it.id ? '<button class="btn danger" data-a="delContent" data-id="' + esc(it.id) + '">حذف</button>' : '') + '<button class="btn ghost" data-a="close">إلغاء</button></div>';
+  } else if (sh.kind === 'viewContent') {
+    const it = allContent(c).find((x) => x.id === sh.data);
+    if (!it) { h = '<h2>النص غير موجود</h2><button class="btn ghost" data-a="close">إغلاق</button>'; }
+    else {
+      const on = it.status === 'active';
+      const taf = allContent(c).filter((x) => x.forId === it.id);
+      const meta = [KIND_AR[it.kind], it.category ? CATEGORY_NAMES_AR[it.category] : '',
+        it.months && it.months.length ? 'في ' + it.months.map((m) => HIJRI_MONTHS_AR[m - 1]).join('، ') : '',
+        it.occasions && it.occasions.length ? it.occasions.map((o) => OCCASION_NAMES_AR[o]).join('، ') : '',
+        it.forId ? 'تفسير لآية تظهر معها' : ''].filter(Boolean).join(' · ');
+      h = '<h2>' + esc(it.title || KIND_AR[it.kind]) + '</h2><p class="help">' + esc(meta) + '</p>' +
+        (it.narrator ? '<p class="help">' + esc(it.narrator) + '</p>' : '') +
+        '<div class="card"><p class="amiri full-text">' + esc(it.text) + '</p>' +
+        '<p class="help">' + esc(it.source) + (it.grading ? ' · ' + esc(it.grading) : '') + (it.repeat && it.repeat > 1 ? ' · يُقال ' + digits(it.repeat, N()) + ' مرات' : '') + '</p></div>' +
+        (it.explanation ? '<div class="card"><h2>الفائدة</h2><p>' + esc(it.explanation) + '</p><p class="help">' + esc(it.explanationSource || '') + '</p></div>' : '') +
+        taf.map((t) => '<div class="card"><h2>الفائدة (تفسير السعدي)</h2><p>' + esc(t.text) + '</p><p class="help">' + esc(t.source) + '</p></div>').join('') +
+        (it.note ? '<p class="help">' + esc(it.note) + '</p>' : '') +
+        '<div class="btns"><button class="btn ' + (on ? 'ghost' : 'primary') + '" data-a="toggleContent" data-id="' + esc(it.id) + '" data-show="' + (on ? '0' : '1') + '">' + (on ? 'إخفاء من الشاشة' : 'إظهار على الشاشة') + '</button>' +
+        '<button class="btn ghost" data-a="pinContent" data-id="' + esc(it.id) + '" data-pin="' + (it.pinned ? '0' : '1') + '">' + (it.pinned ? 'إلغاء التثبيت' : 'تثبيت') + '</button>' +
+        (it.origin === 'builtin' ? '' : '<button class="btn ghost" data-a="openContent" data-id="' + esc(it.id) + '">تعديل</button>') +
+        '<button class="btn ghost" data-a="close">إغلاق</button></div>';
+    }
   } else if (sh.kind === 'iqToday') {
     const id = sh.data as PrayerId;
     const d = buildDaySchedule(c.settings, localEpochDay(tvNow(), OFF()), c.overrides);
@@ -693,6 +715,7 @@ async function action(a: string, el: HTMLElement) {
     }
     case 'delAnn': confirmThen('حذف الإعلان؟', 'لا يمكن التراجع.', 'حذف', () => { void op({ op: 'announcement.delete', id }, 'حُذف'); }); return;
     case 'newContent': S.sheet = { kind: 'content' }; render(); return;
+    case 'viewContent': S.sheet = { kind: 'viewContent', data: id }; render(); return;
     case 'openContent': S.sheet = { kind: 'content', data: c.content.find((x) => x.id === id) }; render(); return;
     case 'saveContent': {
       const text = val('c_text').trim(); const src = val('c_src').trim();

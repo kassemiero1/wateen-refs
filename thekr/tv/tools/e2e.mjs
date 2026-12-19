@@ -84,6 +84,14 @@ try {
   await p.waitForTimeout(400);
   st = await tv.evaluate(() => window.__thekr.config.content.map((c) => c.status));
   check(st[0] === 'hidden', 'manager can hide a text');
+  // Tap a library text to read it in full.
+  await p.click('details.libgrp >> nth=0');
+  await p.click('details.libgrp >> nth=0 >> [data-a=viewContent] >> nth=0');
+  await p.waitForTimeout(200);
+  const full = await p.evaluate(() => { const el = document.querySelector('.sheet .full-text'); return el ? el.textContent.length : 0; });
+  check(full > 0 && !(await p.evaluate(() => document.querySelector('.sheet .full-text').textContent.endsWith('…'))), 'tapping a text shows it in full');
+  await p.screenshot({ path: path.join(out, 'phone-view-text.png') });
+  await p.click('.sheet [data-a=close]');
   await p.click('[data-a=urgentOff]').catch(() => undefined);
 
   await p.click('[data-tab=prayer]');

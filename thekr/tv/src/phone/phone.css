@@ -85,3 +85,5 @@ details summary { cursor: pointer; padding: 6px 0; }
 .badge.pin { background: #F3E6CC; color: #8A5A12; }
 details.libgrp { margin-bottom: 10px; }
 details.libgrp > summary { cursor: pointer; padding: 10px 2px; }
+.row .grow.tap { cursor: pointer; }
+.full-text { font-size: 20px; line-height: 1.9; white-space: pre-wrap; }

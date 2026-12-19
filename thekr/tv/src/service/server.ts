@@ -1,3 +1,4 @@
+declare const __THEKR_VERSION__: string;
 // Thekr local service: serves the phone panel on the mosque Wi-Fi, checks the PIN,
 // validates every change with the shared core, and passes changes to the TV app.
 // The TV app keeps the saved copy (localStorage); this service keeps a working copy
@@ -295,7 +296,7 @@ export function createThekrService(opts: ServiceOptions) {
       }
       if (m === 'GET' && p === '/api/app/events') {
         res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', Connection: 'keep-alive', 'Access-Control-Allow-Origin': '*' });
-        res.write('data: ' + JSON.stringify({ type: 'hello', startedAt: state.startedAt }) + '\n\n');
+        res.write('data: ' + JSON.stringify({ type: 'hello', startedAt: state.startedAt, version: __THEKR_VERSION__ }) + '\n\n');
         state.appClients.push(res);
         req.on('close', () => { state.appClients = state.appClients.filter((r) => r !== res); });
         return;

@@ -159,6 +159,9 @@ function openEvents() {
     let ev: any;
     try { ev = JSON.parse(e.data); } catch (x) { return; }
     if (ev.type === 'hello') {
+      // After an update the new service runs while this page may still be the old
+      // code (webOS keeps a running app open on install). Reload to pick it up.
+      if (typeof ev.version === 'string' && ev.version !== __THEKR_VERSION__) { location.reload(); return; }
       if (conn && conn.startedAt !== ev.startedAt) {
         if (conn.startedAt) addEvent(health, { at: Date.now(), type: 'serviceRestart' });
         health.serviceStarts++;

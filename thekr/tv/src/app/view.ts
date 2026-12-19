@@ -157,20 +157,6 @@ function normalCards(inp: ViewInput, st: DisplayState): Card[] {
     });
   }
 
-  // Always-available, non-religious card: today at a glance.
-  const lt = lastThirdFor(inp, st);
-  cards.push({
-    key: 'today',
-    html: chip('اليوم', '') +
-      '<div class="center-stack"><div class="lead">' + esc(hijriText(st.hijri, localParts(now, off).weekday, n)) + '</div>' +
-      '<div class="sub-lead">' + esc(gregText(now, off, n)) + '</div></div>' +
-      '<div class="grid4">' +
-      point('الشروق', t(today.sunrise)) +
-      point(st.next.jumuah ? 'إقامة الجمعة' : 'الإقامة القادمة', t(st.next.iqama)) +
-      point('ثلث الليل الأخير', t(lt)) +
-      point('منتصف الليل', t(midnightFor(inp, st))) +
-      '</div>',
-  });
   return cards;
 }
 
@@ -187,14 +173,6 @@ function lastThirdFor(inp: ViewInput, st: DisplayState): number {
 }
 
 /** Middle of the night between Maghrib and Fajr (shown as information only). */
-function midnightFor(inp: ViewInput, st: DisplayState): number {
-  const s = inp.config.settings;
-  const today = st.today;
-  const a = inp.now < today.prayers.fajr.adhan ? buildDaySchedule(s, today.epochDay - 1) : today;
-  const b = inp.now < today.prayers.fajr.adhan ? today : buildDaySchedule(s, today.epochDay + 1);
-  return a.prayers.maghrib.adhan + Math.round((b.prayers.fajr.adhan - a.prayers.maghrib.adhan) / 2 / 60000) * 60000;
-}
-
 function fridayHtml(inp: ViewInput, st: DisplayState, live: boolean) {
   const c = inp.config;
   const n = c.display.numerals;
@@ -279,8 +257,8 @@ function mainFor(inp: ViewInput, st: DisplayState): { key: string; html: string 
   const cards = normalCards(inp, st);
   const k = Math.floor(now / rotateMs);
   const groups = contentGroups(allContent(c), pickCtx(inp, st));
-  if (groups.length && k % 2 === 0) {
-    const pick = pickContent(groups, k / 2)!;
+  if (groups.length && (k % 2 === 0 || !cards.length)) {
+    const pick = pickContent(groups, cards.length ? k / 2 : k)!;
     return { key: 't:' + pick.item.id + ':' + pick.item.text.length + ':' + k, html: contentCard(pick.item, cardLabel(pick.item, pick.group), n, '', linkedTafsir(allContent(c), pick.item, c.contentPrefs)) };
   }
   const ci = groups.length ? Math.floor(k / 2) : k;
