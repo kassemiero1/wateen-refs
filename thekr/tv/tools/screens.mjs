@@ -35,8 +35,32 @@ const shots = [
   ['suhoor', R(2027, 2, 7, 21, 40), { tarawih: true, pick: 'الإمساك' }],
   ['look-naskh', R(2026, 12, 16, 20, 10), { look: { textFont: 'naskh', textScale: 120, explanationScale: 90, clockScale: 80, tilesScale: 90, nameScale: 120, autoDuration: true, announcementSeconds: 20, adhkarSeconds: 15 } }],
   ['look-scheherazade', R(2026, 12, 16, 12, 30), { look: { textFont: 'scheherazade', textScale: 100, explanationScale: 100, clockScale: 100, tilesScale: 100, nameScale: 100, autoDuration: true, announcementSeconds: 20, adhkarSeconds: 15 } }],
+  ['split-text', R(2026, 12, 16, 12, 30), { split: true, pick: 'يليه' }],
+  ['split-expl', R(2026, 12, 16, 12, 30), { split: true, pick: 'التفسير ·' }],
   ['adhkar-lesson', R(2026, 12, 21, 17, 32), { lesson: true }],
+  ['layout-b', R(2026, 12, 16, 20, 10), { layout: 'b' }],
+  ['layout-c', R(2026, 12, 16, 20, 10), { layout: 'c' }],
+  ['layout-d', R(2026, 12, 16, 20, 10), { layout: 'd' }],
+  ['layout-b-day', R(2026, 12, 16, 12, 30), { layout: 'b', sample: true }],
+  ['layout-c-day', R(2026, 12, 16, 12, 30), { layout: 'c', sample: true }],
+  ['layout-d-day', R(2026, 12, 16, 12, 30), { layout: 'd', sample: true }],
+  ['layout-b-iqama', R(2026, 12, 16, 14, 55, 12), { layout: 'b' }],
+  ['layout-c-iqama', R(2026, 12, 16, 14, 55, 12), { layout: 'c' }],
+  ['layout-d-iqama', R(2026, 12, 16, 14, 55, 12), { layout: 'd' }],
+  ['layout-c-adhkar', R(2026, 12, 16, 15, 21), { layout: 'c' }],
+  ['layout-d-adhkar', R(2026, 12, 16, 15, 21), { layout: 'd' }],
+  ['layout-d-split', R(2026, 12, 16, 12, 30), { layout: 'd', split: true, pick: 'يليه' }],
+  ['layout-d-split-expl', R(2026, 12, 16, 12, 30), { layout: 'd', split: true, pick: 'التفسير ·' }],
+  ['layout-b-split', R(2026, 12, 16, 12, 30), { layout: 'b', split: true, pick: 'يليه' }],
+  ['layout-d-friday', R(2026, 12, 18, 11, 58), { layout: 'd' }],
+  ['layout-d-devmode', R(2026, 12, 16, 12, 30), { layout: 'd', devMode: R(2026, 11, 8, 12, 0) }],
+  ['logo-beside', R(2026, 12, 16, 20, 10), { logo: 'beside' }],
+  ['logo-replace', R(2026, 12, 16, 12, 30), { logo: 'replace', logoScale: 130 }],
+  ['logo-layout-b', R(2026, 12, 16, 20, 10), { logo: 'beside', layout: 'b' }],
+  ['logo-layout-c', R(2026, 12, 16, 12, 30), { logo: 'beside', layout: 'c' }],
+  ['logo-layout-d', R(2026, 12, 16, 20, 10), { logo: 'replace', layout: 'd' }],
 ];
+const LOGO = 'data:image/png;base64,' + fs.readFileSync(path.join(root, 'test/fixtures/sample-logo.png')).toString('base64');
 const only = process.argv[2];
 
 const browser = await chromium.launch();
@@ -48,6 +72,7 @@ for (const [name, at, o] of shots) {
   page.on('pageerror', (e) => errors.push(String(e)));
   page.on('console', (m) => { if (m.type() === 'error' && !/127\.0\.0\.1:1|ERR_CONNECTION|Failed to load resource|open-meteo/.test(m.text())) errors.push(m.text()); });
   await page.clock.setFixedTime(at);
+  if (o.logo) o.logoData = LOGO;
   await page.addInitScript((o) => {
     const c = { version: 1, rev: 1, mosque: { name: 'جامع الشيخ محمد بن عبدالعزيز الجميح', subtitle: 'الرياض', notice: 'نرجو إغلاق الجوال قبل الدخول', khutbahTitle: o.sample ? '[عنوان الخطبة يكتبه المسجد]' : '', khatib: '' } };
     c.display = { theme: o.theme || 'auto', dayTheme: 'jidar', nightTheme: 'sajjad', numerals: 'arabic', clock24: false, showSeconds: true, showLastThird: true, rotateSeconds: o.rotate ? 1000 : 20, weather: { enabled: true } };
@@ -57,6 +82,12 @@ for (const [name, at, o] of shots) {
       c.content = [{ id: 'x', kind: 'reminder', text: '[نص تجريبي للاختبار فقط، ليس نصًا شرعيًا]', source: '[المصدر]', status: 'approved', approvedBy: 'اختبار', approvedAt: '2026-12-16' }];
     }
     if (o.look) c.display.look = o.look;
+    if (o.layout) c.display.layout = { day: o.layout, night: o.layout };
+    if (o.logo) { c.logo = o.logoData; c.display.look = { ...(c.display.look || {}), logoPlacement: o.logo, logoScale: o.logoScale || 100 }; }
+    if (o.split) {
+      c.contentPrefs = { auto: false, categoriesOff: ['quran','tafsir','hadith','nawawi40','tawhid','athar','fatawa','adhkar','month','sunnah','night','prayer'], morningMinutesAfterSunrise: 120, suhoorMinutes: 60, rotation: 'continuous', perPeriod: 6, tafsir: 'mukhtasar', hadithExplanations: true };
+      c.content = [{ id: 'sp1', kind: 'ayah', category: 'reminder', text: '[نص تجريبي طويل للاختبار فقط] '.repeat(9), source: '[المصدر]', status: 'active', explanation: '[شرح تجريبي طويل للاختبار فقط] '.repeat(14), explanationSource: '[مصدر الشرح]' }];
+    }
     if (o.tarawih) c.tarawih = { enabled: true, imam: 'الشيخ [اسم الإمام]', nights: Array.from({ length: 30 }, (_, i) => ({ reading: 'الجزء ' + (i + 1), imam: '' })) };
     if (o.lesson) c.lessons = [{ id: 'l1', title: '[عنوان الدرس]', teacher: '[اسم الشيخ]', prayer: 'maghrib', weekdays: [1], dates: [], startDate: '', endDate: '', enabled: true }];
     localStorage.setItem('thekr.config', JSON.stringify(c));

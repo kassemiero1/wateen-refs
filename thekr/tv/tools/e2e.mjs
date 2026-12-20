@@ -113,6 +113,30 @@ try {
   const dm = await tv.evaluate(() => window.__thekr.config.system.devModeRenewedAt);
   check(typeof dm === 'number', 'Dev Mode renewal date reached the TV');
 
+  // Layout preview: choosing a layout shows on the TV before saving; cancel puts it back.
+  await p.selectOption('#lk_lday', 'c');
+  await p.selectOption('#lk_lnight', 'c');
+  await tv.waitForTimeout(900);
+  const lPrev = await tv.evaluate(() => document.getElementById('screen').className);
+  check(/layout-c/.test(lPrev), 'layout preview shows on the TV (' + lPrev + ')');
+  await p.click('[data-a=cancelLook]');
+  await tv.waitForTimeout(700);
+  const lBack = await tv.evaluate(() => document.getElementById('screen').className);
+  check(/layout-a/.test(lBack), 'cancel puts the layout back (' + lBack + ')');
+
+  // Logo: upload from the phone, resized there, shown on the TV.
+  await p.setInputFiles('#logoFile', path.join(root, 'test/fixtures/sample-logo.png'));
+  await tv.waitForTimeout(1200);
+  const logo = await tv.evaluate(() => { const i = document.getElementById('mosqueLogo'); return { cfg: (window.__thekr.config.logo || '').slice(0, 22), shown: !i.classList.contains('hidden') && !!i.getAttribute('src') }; });
+  check(logo.cfg === 'data:image/png;base64,' && logo.shown, 'logo uploaded from the phone shows on the TV');
+  await p.waitForTimeout(300);
+  await p.selectOption('#lk_logo', 'replace');
+  await tv.waitForTimeout(900);
+  const rep = await tv.evaluate(() => document.getElementById('mosque').className);
+  check(/logo-replace/.test(rep), 'logo placement preview reaches the TV');
+  await p.click('[data-a=cancelLook]');
+  await tv.waitForTimeout(500);
+
   // Sounds: preview from the phone plays on the TV.
   await p.click('[data-a=testSound][data-k=iqama]');
   await tv.waitForTimeout(500);

@@ -3,7 +3,7 @@
 // screen keeps running and reconnects in the background.
 
 import {
-  PRAYER_NAMES_AR, delayTarget, iqamaDelay, applyOp, devModeStatus, isoDate, localEpochDay, publicConfig, THEME_IDS, THEME_NAMES_AR, upgradeConfig, PRAYER_IDS,
+  PRAYER_NAMES_AR, delayTarget, iqamaDelay, applyOp, devModeStatus, validateDisplay, isoDate, localEpochDay, publicConfig, THEME_IDS, THEME_NAMES_AR, upgradeConfig, PRAYER_IDS,
   type ConfigOp, type ThekrConfig,
 } from '../../../core/src/index.js';
 import { buildFrame, type Frame } from './view.js';
@@ -167,6 +167,12 @@ function openEvents() {
         health.serviceStarts++;
         conn.startedAt = ev.startedAt;
       }
+    } else if (ev.type === 'preview') {
+      // Live preview from the phone: shown, never saved. Ends after 2 minutes on its own.
+      if (ev.display && validateDisplay(ev.display).length === 0) preview = { display: ev.display, until: Date.now() + 120000 };
+      else preview = null;
+      lastFrameKeys = {};
+      render();
     } else if (ev.type === 'demo' && typeof ev.scenario === 'string') {
       if (ev.scenario === 'stop') endDemo();
       else if ((DEMO_NAMES as any)[ev.scenario]) runDemo(ev.scenario as DemoScenario, { ramadan: !!ev.ramadan, friday: !!ev.friday });
@@ -246,6 +252,7 @@ function setHtml(id: string, key: string, html: string, fade = false) {
 
 const FONT_STACK: Record<string, string> = { amiri: "'Amiri', serif", naskh: "'Noto Naskh Arabic', 'Amiri', serif", scheherazade: "'Scheherazade New', 'Amiri', serif", plex: "'IBM Plex Sans Arabic', sans-serif" };
 let lastLook = '';
+let preview: { display: ThekrConfig['display']; until: number } | null = null;
 /** Font and size choices from the phone, as CSS variables. */
 function applyLook(l: ThekrConfig['display']['look']) {
   const key = JSON.stringify(l);
@@ -258,33 +265,96 @@ function applyLook(l: ThekrConfig['display']['look']) {
   st.setProperty('--cs', String(l.clockScale / 100));
   st.setProperty('--tls', String(l.tilesScale / 100));
   st.setProperty('--ns', String(l.nameScale / 100));
+  st.setProperty('--ls', String((l.logoScale || 100) / 100));
   lastFrameKeys = {};
+}
+
+// Text sizes depend on the fonts, so fit the centre panel again once they have loaded.
+try {
+  const fonts = (document as any).fonts;
+  if (fonts && fonts.addEventListener) fonts.addEventListener('loadingdone', () => { const m = document.getElementById('mainInner'); if (m) fitText(m); });
+  if (fonts && fonts.ready) fonts.ready.then(() => { const m = document.getElementById('mainInner'); if (m) fitText(m); });
+} catch (e) { /* older engines: the next card change fits again */ }
+
+let lastLogo = '';
+/** Shows the mosque's logo beside the name, in place of it, or not at all. */
+function applyLogo(logo: string | null | undefined, placement: string | undefined) {
+  const mode = logo ? placement || 'beside' : 'off';
+  const key = mode + ':' + (logo ? logo.length + logo.slice(-32) : '');
+  if (key === lastLogo) return;
+  lastLogo = key;
+  const img = $('mosqueLogo') as HTMLImageElement;
+  if (logo && mode !== 'off') { if (img.src !== logo) img.src = logo; } else img.removeAttribute('src');
+  img.classList.toggle('hidden', mode === 'off');
+  const box = $('mosque');
+  box.classList.toggle('logo-beside', mode === 'beside');
+  box.classList.toggle('logo-replace', mode === 'replace');
 }
 
 /** Shrinks long religious texts step by step until the centre panel no longer overflows. */
 function fitText(box: HTMLElement) {
-  const texts = Array.prototype.slice.call(box.querySelectorAll('.approved-text, .fawaid-t, .adhan-note-t')) as HTMLElement[];
-  if (!texts.length) return;
-  for (let i = 0; i < 14 && box.scrollHeight > box.clientHeight + 2; i++) {
-    for (const t of texts) {
-      const cur = parseFloat(getComputedStyle(t).fontSize) || 40;
-      if (cur > 22) t.style.fontSize = Math.round(cur * 0.9) + 'px';
-    }
+  if (box.id !== 'mainInner') { fitOnce(box); return; }
+  const scr = $('screen');
+  scr.classList.remove('tight');
+  if (!scr.classList.contains('layout-d')) { fitOnce(box); return; }
+  // Big-clock layout: if the text would get too small, make the clock smaller and fit again.
+  const cramped = fitOnce(box);
+  if (!cramped) return;
+  scr.classList.add('tight');
+  const all = Array.prototype.slice.call(box.querySelectorAll('*')) as HTMLElement[];
+  for (const el of all) { el.style.fontSize = ''; (el.style as any).zoom = ''; }
+  fitOnce(box);
+}
+
+/** Fits the panel; returns true if it had to go below a comfortable reading size. */
+function fitOnce(box: HTMLElement): boolean {
+  const main = Array.prototype.slice.call(box.querySelectorAll('.approved-text, .adhan-note-t')) as HTMLElement[];
+  const expl = Array.prototype.slice.call(box.querySelectorAll('.fawaid-t')) as HTMLElement[];
+  const over = () => box.scrollHeight > box.clientHeight + 2;
+  if (!main.length && !expl.length) return shrinkAll(box, over);
+  const size = (t: HTMLElement) => parseFloat(getComputedStyle(t).fontSize) || 40;
+  // The explanation gives way first; the text itself shrinks only if still needed.
+  for (let i = 0; i < 12 && over(); i++) {
+    let moved = false;
+    for (const t of expl) { const cur = size(t); if (cur > 22) { t.style.fontSize = Math.round(cur * 0.9) + 'px'; moved = true; } }
+    if (!moved) break;
   }
+  for (let i = 0; i < 14 && over(); i++) {
+    for (const t of main.concat(expl)) { const cur = size(t); if (cur > 20) t.style.fontSize = Math.round(cur * 0.9) + 'px'; }
+  }
+  // Keep the text clearly larger than its explanation.
+  if (main[0] && expl.length && !box.querySelector('.expl-step')) {
+    const cap = Math.round(size(main[0]) / 1.6);
+    for (const t of expl) if (size(t) > cap) t.style.fontSize = cap + 'px';
+  }
+  const zoomed = shrinkAll(box, over);
+  const lead = main[0] || expl[0];
+  return zoomed || (!!lead && size(lead) < 30);
+}
+
+/** Last resort so nothing is ever cut off: scale the whole panel content down a little. */
+function shrinkAll(box: HTMLElement, over: () => boolean): boolean {
+  const kids = Array.prototype.slice.call(box.children) as HTMLElement[];
+  let zoomed = false;
+  for (let z = 0.94; z >= 0.6 && over(); z -= 0.06) { zoomed = true; for (const k of kids) (k.style as any).zoom = String(z.toFixed(2)); }
+  return zoomed;
 }
 
 function render() {
   if (demo && Date.now() >= demo.endsAt) { if (tourQueue.length) nextTourStep(); else endDemo(); }
   const t = now();
-  const vc = demo ? demoConfig(config, demo, t) : config;
+  if (preview && Date.now() > preview.until) { preview = null; lastFrameKeys = {}; }
+  let vc = demo ? demoConfig(config, demo, t) : config;
+  if (preview) vc = { ...vc, display: preview.display };
   const snd = config.display.sound;
   $('audioNote').classList.toggle('hidden', !((snd.alertOn || snd.iqamaOn) && audioBlocked()));
   const badge = document.getElementById('demoBadge')!;
-  badge.classList.toggle('hidden', !demo);
+  badge.classList.toggle('hidden', !demo && !preview);
+  if (preview && !demo) badge.textContent = 'معاينة من الجوال · لم تُحفظ بعد';
   if (demo) badge.textContent = 'وضع التجربة · ' + demoLabel(demo) + ' · ' + Math.max(0, Math.ceil((demo.endsAt - Date.now()) / 1000)) + ' ث · رجوع للإنهاء';
   let f: Frame;
   try {
-    f = buildFrame({ config: vc, now: t, weather, online: navigator.onLine });
+    f = buildFrame({ config: vc, now: t, weather, online: navigator.onLine, previewSample: !!preview });
   } catch (e) {
     $('mainInner').textContent = 'خطأ في الحساب: ' + String((e as Error).message || e);
     return;
@@ -294,6 +364,13 @@ function render() {
   const themeClass = 'theme-' + f.theme;
   if (document.body.className !== themeClass) document.body.className = themeClass;
   applyLook(vc.display.look);
+  applyLogo(config.logo, vc.display.look.logoPlacement);
+  const layoutClass = 'layout-' + f.layout;
+  const scr = $('screen');
+  if (!scr.classList.contains(layoutClass)) {
+    scr.className = scr.className.replace(/\blayout-\w+/g, '').trim() + ' ' + layoutClass;
+    lastFrameKeys = {};
+  }
   setText('mosqueName', config.mosque.name);
   setText('mosqueSub', config.mosque.subtitle);
   setText('clockHm', f.clock.hm);

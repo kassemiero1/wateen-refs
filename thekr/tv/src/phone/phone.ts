@@ -3,9 +3,9 @@
 // again by the TV before it reaches the screen.
 
 import {
-  allContent, backupConfig, defaultLook, iqamaDelay, TEXT_FONTS, TEXT_FONT_NAMES_AR, buildDaySchedule, CATEGORY_NAMES_AR, OCCASION_NAMES_AR, OCCASIONS, CONTENT_CATEGORIES, TAFSIR_CHOICES, TAFSIR_NAMES_AR, computeState, HIJRI_MONTHS_AR, devModeStatus, isoDate, localEpochDay, PRAYER_IDS, PRAYER_NAMES_AR,
+  allContent, backupConfig, defaultLook, iqamaDelay, TEXT_FONTS, TEXT_FONT_NAMES_AR, LAYOUTS, LAYOUT_NAMES_AR, buildDaySchedule, CATEGORY_NAMES_AR, OCCASION_NAMES_AR, OCCASIONS, CONTENT_CATEGORIES, TAFSIR_CHOICES, TAFSIR_NAMES_AR, computeState, HIJRI_MONTHS_AR, devModeStatus, isoDate, localEpochDay, PRAYER_IDS, PRAYER_NAMES_AR,
   THEME_IDS, THEME_NAMES_AR, validateSettings,
-  type Announcement, type ConfigOp, type Lesson, type ContentCategory, type ContentItem, type TextFont, type ContentKind, type Occasion, type DisplayConfig, type PrayerId,
+  type Announcement, type ConfigOp, type Lesson, type ContentCategory, type ContentItem, type TextFont, type ContentKind, type Occasion, type DisplayConfig, type PrayerId, type LayoutId, type LookConfig,
   type Settings, type ThekrConfig,
 } from '../../../core/src/index.js';
 import { countdown, daysText, digits, esc, gregText, hijriText, localParts, timeText } from '../shared/format.js';
@@ -543,6 +543,16 @@ function tabMore() {
     '<label class="f">موضوع خطبة الجمعة<input id="m_kt" type="text" maxlength="160" value="' + esc(c.mosque.khutbahTitle) + '"></label>' +
     '<label class="f">اسم الخطيب<input id="m_kb" type="text" maxlength="80" value="' + esc(c.mosque.khatib) + '"></label>' +
     '<button class="btn primary" data-a="saveMosque">حفظ</button></div></section>';
+  const lp = d.look.logoPlacement || 'beside';
+  h += '<section class="s"><h3>شعار المسجد</h3><div class="card">' +
+    (c.logo ? '<div class="logo-prev"><img src="' + c.logo + '" alt="الشعار الحالي"></div>' : '<p class="help">لم يُرفع شعار بعد. صورة PNG أو JPG أو SVG، ويُفضّل أن تكون بخلفية شفافة. يصغّرها الجوال قبل إرسالها.</p>') +
+    '<div class="btns"><label class="btn honey">' + (c.logo ? 'تغيير الشعار' : 'رفع الشعار') + '<input id="logoFile" type="file" accept="image/png,image/jpeg,image/svg+xml,image/webp" hidden></label>' +
+    (c.logo ? '<button class="btn ghost" data-a="removeLogo">حذف الشعار</button>' : '') + '</div>' +
+    '<label class="f">مكان الشعار<select id="lk_logo">' +
+    [['beside', 'بجانب اسم المسجد'], ['replace', 'بدل اسم المسجد'], ['off', 'لا يظهر']].map((o) => '<option value="' + o[0] + '"' + (lp === o[0] ? ' selected' : '') + '>' + o[1] + '</option>').join('') + '</select></label>' +
+    '<label class="f">حجم الشعار <span class="h" id="lk_ls_v">' + digits(d.look.logoScale || 100, n) + '٪</span><input id="lk_ls" type="range" min="50" max="200" step="10" value="' + (d.look.logoScale || 100) + '" data-pct="lk_ls_v"></label>' +
+    '<p class="help">يظهر التغيير على الشاشة فورًا كمعاينة.</p>' +
+    '<div class="btns"><button class="btn primary" data-a="saveLook">حفظ</button><button class="btn ghost" data-a="cancelLook">إلغاء المعاينة</button></div></div></section>';
   const themeOpts = (sel: string, withAuto: boolean) => (withAuto ? '<option value="auto"' + (sel === 'auto' ? ' selected' : '') + '>تلقائي: نهار وليل</option>' : '') +
     THEME_IDS.map((t) => '<option value="' + t + '"' + (sel === t ? ' selected' : '') + '>' + THEME_NAMES_AR[t] + '</option>').join('');
   h += '<section class="s"><h3>الشاشة</h3><div class="card">' +
@@ -555,17 +565,20 @@ function tabMore() {
     '<label class="chk"><input id="d_wx" type="checkbox"' + (d.weather.enabled ? ' checked' : '') + '>الطقس (يحتاج إنترنت، يختفي دونه)</label>' +
     '<button class="btn primary" data-a="saveDisplay">حفظ</button></div></section>';
   const lk = d.look;
+  const layoutOpts = (sel: string) => LAYOUTS.map((l) => '<option value="' + l + '"' + (sel === l ? ' selected' : '') + '>' + LAYOUT_NAMES_AR[l] + '</option>').join('');
   const slider = (id: string, label: string, v: number) => '<label class="f">' + label + ' <span class="h" id="' + id + '_v">' + digits(v, n) + '٪</span><input id="' + id + '" type="range" min="70" max="150" step="5" value="' + v + '" data-pct="' + id + '_v"></label>';
   h += '<section class="s"><h3>شكل العرض</h3><div class="card">' +
     '<label class="f">مدة كل نص (ثوانٍ)<input id="d_rot" type="number" min="5" max="300" value="' + d.rotateSeconds + '"></label>' +
     '<label class="chk"><input id="lk_auto" type="checkbox"' + (lk.autoDuration ? ' checked' : '') + '>حسب طول النص (النص الطويل يبقى أطول)</label>' +
     '<div class="two"><label class="f">مدة الإعلان (ثوانٍ)<input id="lk_ann" type="number" min="5" max="300" value="' + lk.announcementSeconds + '"></label>' +
     '<label class="f">مدة كل ذكر بعد الصلاة (ثوانٍ)<input id="lk_adh" type="number" min="5" max="120" value="' + lk.adhkarSeconds + '"></label></div>' +
+    '<p class="help">تخطيط الشاشة الرئيسية</p>' +
+    '<div class="two"><label class="f">نهارًا<select id="lk_lday">' + layoutOpts(d.layout.day) + '</select></label><label class="f">ليلًا<select id="lk_lnight">' + layoutOpts(d.layout.night) + '</select></label></div>' +
     '<p class="help">خط النصوص الشرعية</p>' + TEXT_FONTS.map((f) => '<label class="chk fontpick"><input type="radio" name="lk_font" value="' + f + '"' + (lk.textFont === f ? ' checked' : '') + '><span class="fs fs-' + f + '">' + TEXT_FONT_NAMES_AR[f] + ': قُلْ هُوَ اللَّهُ أَحَدٌ</span></label>').join('') +
     slider('lk_ts', 'حجم النص الشرعي', lk.textScale) + slider('lk_es', 'حجم التفسير والشرح', lk.explanationScale) +
     slider('lk_cs', 'حجم الساعة', lk.clockScale) + slider('lk_tls', 'حجم شريط أوقات الصلاة', lk.tilesScale) + slider('lk_ns', 'حجم اسم المسجد', lk.nameScale) +
-    '<p class="help">يتغيّر العرض على الشاشة فور الحفظ. النص الطويل يصغر تلقائيًا حتى لا يُقص.</p>' +
-    '<div class="btns"><button class="btn primary" data-a="saveLook">حفظ شكل العرض</button><button class="btn ghost" data-a="resetLook">رجوع للإعدادات الافتراضية</button></div></div></section>';
+    '<p class="help">كل تغيير يظهر على الشاشة فورًا كمعاينة بنص تجريبي من المكتبة. اضغط «حفظ» لاعتماده، أو «إلغاء» للرجوع. تنتهي المعاينة وحدها بعد دقيقتين.</p>' +
+    '<div class="btns"><button class="btn primary" data-a="saveLook">حفظ شكل العرض</button><button class="btn ghost" data-a="cancelLook">إلغاء المعاينة</button><button class="btn ghost" data-a="resetLook">رجوع للإعدادات الافتراضية</button></div></div></section>';
   const sd = d.sound;
   const chk = (id: string, on: boolean, label: string) => '<label class="chk"><input id="' + id + '" type="checkbox"' + (on ? ' checked' : '') + '>' + label + '</label>';
   h += '<section class="s"><h3>الأصوات</h3><div class="card"><p>نغمتان هادئتان من سماعات التلفاز، لكل منهما تشغيل ومستوى مستقل. لا يوجد صوت أذان.</p>' +
@@ -730,6 +743,26 @@ function confirmThen(title: string, text: string, yes: string, fn: () => void) {
   render();
 }
 
+/* ---------------- live preview ---------------- */
+function lookForm(): DisplayConfig {
+  const c = S.config!;
+  const pick = document.querySelector('input[name=lk_font]:checked') as HTMLInputElement | null;
+  const look = { textFont: (pick ? pick.value : 'amiri') as TextFont, textScale: intVal('lk_ts'), explanationScale: intVal('lk_es'), clockScale: intVal('lk_cs'), tilesScale: intVal('lk_tls'), nameScale: intVal('lk_ns'), autoDuration: checked('lk_auto'), announcementSeconds: intVal('lk_ann'), adhkarSeconds: intVal('lk_adh'),
+    logoPlacement: (val('lk_logo') || c.display.look.logoPlacement) as LookConfig['logoPlacement'], logoScale: intVal('lk_ls') || c.display.look.logoScale };
+  const layout = { day: (val('lk_lday') || c.display.layout.day) as LayoutId, night: (val('lk_lnight') || c.display.layout.night) as LayoutId };
+  return { ...c.display, rotateSeconds: intVal('d_rot') || c.display.rotateSeconds, look, layout };
+}
+let previewTimer: ReturnType<typeof setTimeout> | null = null;
+async function sendPreview(d: DisplayConfig | null) {
+  try { await call('/api/preview', { display: d }); } catch (e) { /* the TV shows the change on save anyway */ }
+}
+function schedulePreview() {
+  if (previewTimer) clearTimeout(previewTimer);
+  previewTimer = setTimeout(() => { previewTimer = null; void sendPreview(lookForm()); }, 250);
+}
+document.addEventListener('input', (e) => { const t = e.target as HTMLElement; if (t && t.id && /^lk_|^d_rot$/.test(t.id)) schedulePreview(); });
+document.addEventListener('change', (e) => { const t = e.target as HTMLInputElement; if (t && (t.name === 'lk_font' || /^lk_/.test(t.id || ''))) schedulePreview(); });
+
 /* ---------------- actions ---------------- */
 async function action(a: string, el: HTMLElement) {
   const c = S.config;
@@ -859,11 +892,14 @@ async function action(a: string, el: HTMLElement) {
       await op({ op: 'settings', settings: s }, 'حُفظت إعدادات الصلاة');
       return;
     }
+    case 'removeLogo':
+      confirmThen('حذف الشعار؟', 'يعود اسم المسجد وحده على الشاشة.', 'حذف', () => { void op({ op: 'logo', logo: null }, 'حُذف الشعار'); });
+      return;
     case 'saveMosque':
       await op({ op: 'mosque', mosque: { name: val('m_name'), subtitle: val('m_sub'), notice: val('m_notice'), khutbahTitle: val('m_kt'), khatib: val('m_kb') } });
       return;
     case 'saveDisplay': {
-      const d: DisplayConfig = { theme: val('d_theme') as DisplayConfig['theme'], dayTheme: val('d_day') as DisplayConfig['dayTheme'], nightTheme: val('d_night') as DisplayConfig['nightTheme'], numerals: val('d_num') as DisplayConfig['numerals'], clock24: checked('d_24'), showSeconds: checked('d_sec'), showLastThird: checked('d_lt'), rotateSeconds: intVal('d_rot'), weather: { enabled: checked('d_wx') }, sound: c.display.sound, look: c.display.look };
+      const d: DisplayConfig = { theme: val('d_theme') as DisplayConfig['theme'], dayTheme: val('d_day') as DisplayConfig['dayTheme'], nightTheme: val('d_night') as DisplayConfig['nightTheme'], numerals: val('d_num') as DisplayConfig['numerals'], clock24: checked('d_24'), showSeconds: checked('d_sec'), showLastThird: checked('d_lt'), rotateSeconds: intVal('d_rot'), weather: { enabled: checked('d_wx') }, sound: c.display.sound, look: c.display.look, layout: c.display.layout };
       await op({ op: 'display', display: d });
       return;
     }
@@ -875,9 +911,15 @@ async function action(a: string, el: HTMLElement) {
       return;
     case 'saveLook':
     case 'resetLook': {
-      const pick = document.querySelector('input[name=lk_font]:checked') as HTMLInputElement | null;
-      const look = a === 'resetLook' ? defaultLook() : { textFont: (pick ? pick.value : 'amiri') as TextFont, textScale: intVal('lk_ts'), explanationScale: intVal('lk_es'), clockScale: intVal('lk_cs'), tilesScale: intVal('lk_tls'), nameScale: intVal('lk_ns'), autoDuration: checked('lk_auto'), announcementSeconds: intVal('lk_ann'), adhkarSeconds: intVal('lk_adh') };
-      await op({ op: 'display', display: { ...c!.display, rotateSeconds: a === 'resetLook' ? 20 : intVal('d_rot'), look } }, a === 'resetLook' ? 'عاد شكل العرض للافتراضي' : 'حُفظ شكل العرض');
+      const d = a === 'resetLook' ? { ...c!.display, rotateSeconds: 20, look: { ...defaultLook(), logoPlacement: c!.display.look.logoPlacement, logoScale: c!.display.look.logoScale }, layout: { day: 'a' as LayoutId, night: 'a' as LayoutId } } : lookForm();
+      await op({ op: 'display', display: d }, a === 'resetLook' ? 'عاد شكل العرض للافتراضي' : 'حُفظ شكل العرض');
+      void sendPreview(null);
+      return;
+    }
+    case 'cancelLook': {
+      void sendPreview(null);
+      render();
+      toast('أُلغيت المعاينة');
       return;
     }
     case 'saveSound':
@@ -975,6 +1017,38 @@ document.addEventListener('change', (e) => {
   };
   r.readAsText(f);
   t.value = '';
+});
+
+/** Shrinks an uploaded logo on the phone so it is small enough to sync to the TV. */
+function shrinkLogo(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      const w0 = img.naturalWidth || 480;
+      const h0 = img.naturalHeight || 480;
+      const k = Math.min(1, 480 / Math.max(w0, h0));
+      const cv = document.createElement('canvas');
+      cv.width = Math.max(1, Math.round(w0 * k));
+      cv.height = Math.max(1, Math.round(h0 * k));
+      cv.getContext('2d')!.drawImage(img, 0, 0, cv.width, cv.height);
+      URL.revokeObjectURL(url);
+      // PNG keeps a transparent background; fall back to smaller formats only if needed.
+      let out = cv.toDataURL('image/png');
+      if (out.length > 400000) out = cv.toDataURL('image/webp', 0.9);
+      if (out.length > 400000 || !/^data:image\/(png|webp)/.test(out)) out = cv.toDataURL('image/jpeg', 0.85);
+      if (out.length > 400000) reject(new Error('الصورة كبيرة جدًا')); else resolve(out);
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('تعذّرت قراءة الصورة')); };
+    img.src = url;
+  });
+}
+document.addEventListener('change', (e) => {
+  const t = e.target as HTMLInputElement;
+  if (t.id !== 'logoFile' || !t.files || !t.files[0]) return;
+  const f = t.files[0];
+  t.value = '';
+  shrinkLogo(f).then((logo) => op({ op: 'logo', logo }, 'رُفع الشعار')).catch((x) => toast((x as Error).message, true));
 });
 
 // Search filters rows in place (no re-render, so the keyboard stays open).

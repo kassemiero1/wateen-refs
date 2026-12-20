@@ -179,3 +179,35 @@ test('display look: defaults for old configs, limits checked', async () => {
   assert.equal(m.applyOp(c, { op: 'display', display: { ...c.display, look: { ...c.display.look, textScale: 200 } } }, 1).ok, false);
   assert.equal(m.applyOp(c, { op: 'display', display: { ...c.display, look: { ...c.display.look, textFont: 'naskh', clockScale: 80 } } }, 1).ok, true);
 });
+
+test('layouts by day and night; mosque logo upload, limits and backup', async () => {
+  const m = await import('../src/config.js');
+  const { buildDaySchedule } = await import('../src/schedule.js');
+  const { ymdToEpochDay } = await import('../src/time.js');
+  // Old configs get layout أ by day and night.
+  const old = m.defaultConfig() as any; delete old.display.layout; delete old.logo; old.display.look = { textFont: 'naskh' };
+  const up = m.upgradeConfig(JSON.parse(JSON.stringify(old)));
+  assert.deepEqual(up.display.layout, { day: 'a', night: 'a' });
+  assert.equal(up.display.look.logoPlacement, 'beside');
+  assert.equal(up.logo, null);
+  let c = m.defaultConfig();
+  assert.equal(m.applyOp(c, { op: 'display', display: { ...c.display, layout: { day: 'b', night: 'z' as any } } }, 1).ok, false);
+  const r = m.applyOp(c, { op: 'display', display: { ...c.display, layout: { day: 'c', night: 'd' } } }, 1);
+  assert.ok(r.ok); c = (r as any).config;
+  const day = buildDaySchedule(c.settings, ymdToEpochDay(2026, 12, 20), c.overrides);
+  assert.equal(m.layoutFor(c.display, day, day.prayers.dhuhr.adhan), 'c');
+  assert.equal(m.layoutFor(c.display, day, day.prayers.isha.adhan), 'd');
+  // Logo: only small PNG/JPEG/WebP data URLs.
+  const png = 'data:image/png;base64,iVBORw0KGgo=';
+  assert.equal(m.applyOp(c, { op: 'logo', logo: 'data:image/svg+xml;base64,PHN2Zz4=' }, 1).ok, false);
+  assert.equal(m.applyOp(c, { op: 'logo', logo: 'data:image/png;base64,' + 'A'.repeat(500000) }, 1).ok, false);
+  const r2 = m.applyOp(c, { op: 'logo', logo: png }, 1);
+  assert.ok(r2.ok); c = (r2 as any).config;
+  assert.equal(c.logo, png);
+  assert.equal(m.applyOp(c, { op: 'display', display: { ...c.display, look: { ...c.display.look, logoScale: 300 } } }, 1).ok, false);
+  // The logo travels with the backup and comes back on restore.
+  const b = JSON.parse(JSON.stringify(m.backupConfig(c)));
+  const r3 = m.applyOp(m.defaultConfig(), { op: 'restore', backup: b }, 2);
+  assert.ok(r3.ok); assert.equal((r3 as any).config.logo, png);
+  assert.equal((m.applyOp(c, { op: 'logo', logo: null }, 1) as any).config.logo, null);
+});

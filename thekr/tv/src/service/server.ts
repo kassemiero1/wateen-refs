@@ -16,7 +16,8 @@ import {
 
 export const FIRST_PORT = 8730;
 export const LAST_PORT = 8739;
-const MAX_BODY_BYTES = 64 * 1024;
+// Big enough for a restore that carries the mosque logo (LAN only, PIN protected).
+const MAX_BODY_BYTES = 1024 * 1024;
 const PIN_RE = /^[0-9]{4,8}$/;
 const MAX_SESSIONS = 12;
 const LOCK_AFTER = 5;
@@ -363,6 +364,14 @@ export function createThekrService(opts: ServiceOptions) {
         const sc = String((body && body.scenario) || '');
         if (!/^[a-zA-Z]{2,20}$/.test(sc)) { json(res, 400, { ok: false, error: 'bad scenario' }); return; }
         sendSse(state.appClients, { type: 'demo', scenario: sc, ramadan: !!(body && body.ramadan), friday: !!(body && body.friday) });
+        json(res, 200, { ok: true, delivered: state.appClients.length > 0 });
+      });
+      return;
+    }
+    if (m === 'POST' && p === '/api/preview') {
+      readJson(req, (err, body) => {
+        const d = body && body.display && typeof body.display === 'object' ? body.display : null;
+        sendSse(state.appClients, { type: 'preview', display: d });
         json(res, 200, { ok: true, delivered: state.appClients.length > 0 });
       });
       return;

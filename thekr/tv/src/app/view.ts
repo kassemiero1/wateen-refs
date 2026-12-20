@@ -3,7 +3,7 @@
 
 import {
   activeAnnouncements, allContent, buildDaySchedule, computeState, adhanTexts, contentGroups, iqamaChanges, lessonsOn, tarawihTonight, devModeStatus, linkedTafsir, displayableContent,
-  lastThirdOfNight, pickContent, postPrayerAdhkar, CATEGORY_NAMES_AR, OCCASION_NAMES_AR, PRAYER_NAMES_AR, themeFor, DAY,
+  lastThirdOfNight, pickContent, postPrayerAdhkar, CATEGORY_NAMES_AR, OCCASION_NAMES_AR, PRAYER_NAMES_AR, themeFor, layoutFor, DAY,
   type ContentItem, type DisplayState, type PrayerId, type ThekrConfig, type ThemeId,
 } from '../../../core/src/index.js';
 import {
@@ -16,10 +16,13 @@ export interface ViewInput {
   now: number;
   weather: Weather | null;
   online: boolean;
+  /** Phone is previewing look settings: show a sample text with its tafsir. */
+  previewSample?: boolean;
 }
 
 export interface Frame {
   theme: ThemeId;
+  layout: string;
   prayerScreen: boolean;
   /** Changes only when the centre card's content changes (avoids flicker). */
   mainKey: string;
@@ -75,7 +78,8 @@ function sourceLine(it: ContentItem): string {
 }
 
 /** One text with its title, narrator, source, grade, repeat count and optional explanation. */
-function contentCard(it: ContentItem, label: string, n: ThekrConfig['display']['numerals'], extra = '', tafsir: ContentItem[] = [], hide: { hadithExpl: boolean } = { hadithExpl: true }) {
+/** The text with its explanation (tafsir or hadith explanation) merged in, as the card shows it. */
+function withExplanation(it: ContentItem, tafsir: ContentItem[], hide: { hadithExpl: boolean }): ContentItem {
   // Explanations are shown whole or not at all (the source's terms forbid trimming);
   // very long ones stay on the phone, where they can be read in full.
   if (it.kind === 'hadith' && (!hide.hadithExpl || (it.explanation || '').length > EXPLANATION_MAX_ON_TV)) it = { ...it, explanation: undefined, explanationSource: undefined };
@@ -83,18 +87,41 @@ function contentCard(it: ContentItem, label: string, n: ThekrConfig['display']['
     const t = tafsir[0]!;
     it = { ...it, explanation: t.text, explanationSource: t.source };
   }
+  return it;
+}
+
+/** Text and explanation that would crowd one card are shown as two steps instead. */
+function needsSplit(it: ContentItem): boolean {
+  const e = it.explanation && it.explanationSource ? it.explanation.length : 0;
+  return e > 0 && (it.text.length + e > 380 || e > 260);
+}
+
+/**
+ * One text with its title, narrator, source, grade and repeat count. The text always
+ * comes first and stays the largest; the explanation sits in a capped box under it,
+ * or (phase 'expl') on its own step after the text.
+ */
+function contentCard(it: ContentItem, label: string, n: ThekrConfig['display']['numerals'], extra = '', tafsir: ContentItem[] = [], hide: { hadithExpl: boolean } = { hadithExpl: true }, phase: 'both' | 'text' | 'expl' = 'both') {
+  it = withExplanation(it, tafsir, hide);
+  const hasExpl = !!(it.explanation && it.explanationSource);
+  const explH = it.kind === 'hadith' ? 'شرح الحديث' : it.kind === 'ayah' ? 'التفسير' : 'الفائدة';
   const repeat = it.repeat && it.repeat > 1 ? '<span class="repeat">' + esc('يُقال ' + digits(it.repeat, n) + ' مرات') + '</span>' : '';
-  const expl = it.explanation && it.explanationSource
-    ? '<div class="fawaid"><div class="fawaid-h">' + (it.kind === 'hadith' ? 'شرح الحديث' : it.kind === 'ayah' ? 'التفسير' : 'الفائدة') + '</div><div class="fawaid-t">' + esc(it.explanation) + '</div><div class="fawaid-s">' + esc(nd(it.explanationSource, n)) + '</div></div>'
-    : '';
   const big = it.kind === 'dhikr' || it.kind === 'postPrayerAdhkar';
   it = { ...it, text: nd(it.text, n), source: nd(it.source, n), explanationSource: it.explanationSource && nd(it.explanationSource, n), grading: it.grading && nd(it.grading, n) };
-  const len = it.text.length + (expl ? (it.explanation || '').length : 0);
+  if (phase === 'expl' && hasExpl) {
+    return chip(label, it.title || '') +
+      '<div class="content-body expl-step"><div class="expl-of">' + esc(explH) + ' · ' + sourceLine(it) + '</div>' +
+      '<div class="fawaid-t big">' + esc(it.explanation!) + '</div><div class="fawaid-s">' + esc(it.explanationSource!) + '</div>' + extra + '</div>';
+  }
+  const expl = hasExpl && phase === 'both'
+    ? '<div class="fawaid"><div class="fawaid-h">' + explH + '</div><div class="fawaid-t">' + esc(it.explanation!) + '</div><div class="fawaid-s">' + esc(it.explanationSource!) + '</div></div>'
+    : '';
+  const next = hasExpl && phase === 'text' ? '<div class="expl-next">يليه: ' + explH + '</div>' : '';
   return chip(label, it.title || '') +
     '<div class="content-body">' +
     (it.narrator ? '<div class="narrator">' + esc(it.narrator) + '</div>' : '') +
-    '<div class="approved-text' + (big ? ' dhikr' : '') + sizeClass(len) + '">' + esc(it.text) + '</div>' +
-    '<div class="approved-src">' + sourceLine(it) + repeat + '</div>' + expl + extra + '</div>';
+    '<div class="approved-text' + (big ? ' dhikr' : '') + sizeClass(it.text.length) + '">' + esc(it.text) + '</div>' +
+    '<div class="approved-src">' + sourceLine(it) + repeat + '</div>' + expl + next + extra + '</div>';
 }
 
 function cardLabel(it: ContentItem, group: string): string {
@@ -252,15 +279,22 @@ function adhanNote(inp: ViewInput, st: DisplayState): string {
   return '<div class="adhan-note"><div class="adhan-note-t">' + esc(nd(it.text, n)) + '</div><div class="approved-src">' + esc(nd(it.source, n)) + (it.grading ? ' · ' + esc(nd(it.grading, n)) : '') + '</div></div>';
 }
 
+/** Share of a split text's time given to the text itself (by length, 35–60%). */
+function splitShare(it: ContentItem): number {
+  const t = it.text.length, e = (it.explanation || '').length;
+  return Math.max(0.35, Math.min(0.6, t / (t + e) + 0.1));
+}
+
 /** How long a text stays: around the base time, longer for long texts when auto is on. */
 function textMs(c: ThekrConfig, it: ContentItem): number {
   const base = c.display.rotateSeconds * 1000;
-  if (!c.display.look.autoDuration) return base;
+  const split = needsSplit(it);
+  if (!c.display.look.autoDuration) return split ? base * 2 : base;
   const len = it.text.length + (it.explanation ? it.explanation.length : 0);
-  return Math.round(Math.max(base * 0.6, Math.min(base * 3, base * len / 180)));
+  return Math.round(Math.max(split ? base * 1.6 : base * 0.6, Math.min(base * 4, base * len / 180)));
 }
 
-interface RotPos { kind: 'content' | 'card'; k: number; j: number; ci: number }
+interface RotPos { kind: 'content' | 'card'; k: number; j: number; ci: number; start: number; dur: number }
 let rotCache: { key: string; t: number; k: number; j: number; ci: number } | null = null;
 
 /** Walks the day's turns from local midnight (cached, so each frame only steps forward). */
@@ -272,16 +306,18 @@ function rotationAt(inp: ViewInput, st: DisplayState, groups: ReturnType<typeof 
   if (!rotCache || rotCache.key !== key || now < rotCache.t) rotCache = { key, t: dayStart, k: 0, j: 0, ci: 0 };
   const base = c.display.rotateSeconds * 1000;
   const r = rotCache;
+  const all = allContent(c);
+  const hide = { hadithExpl: c.contentPrefs.hadithExplanations };
   for (let guard = 0; guard < 200000; guard++) {
     const content = groups.length > 0 && (r.k % 2 === 0 || !cards.length);
     let dur = base;
-    if (content) { const p = pickContent(groups, r.j); if (p) dur = textMs(c, p.item); }
+    if (content) { const p = pickContent(groups, r.j); if (p) dur = textMs(c, withExplanation(p.item, linkedTafsir(all, p.item, c.contentPrefs), hide)); }
     else if (cards.length) { const cd = cards[r.ci % cards.length]!; if (cd.key.startsWith('ann:')) dur = c.display.look.announcementSeconds * 1000; }
-    if (now < r.t + dur) return { kind: content ? 'content' : 'card', k: r.k, j: r.j, ci: r.ci };
+    if (now < r.t + dur) return { kind: content ? 'content' : 'card', k: r.k, j: r.j, ci: r.ci, start: r.t, dur };
     r.t += dur; r.k++;
     if (content) r.j++; else r.ci++;
   }
-  return { kind: 'card', k: r.k, j: r.j, ci: r.ci };
+  return { kind: 'card', k: r.k, j: r.j, ci: r.ci, start: r.t, dur: base };
 }
 
 function mainFor(inp: ViewInput, st: DisplayState): { key: string; html: string } {
@@ -328,6 +364,13 @@ function mainFor(inp: ViewInput, st: DisplayState): { key: string; html: string 
   }
 
   // Normal mode
+  if (inp.previewSample) {
+    const all = allContent(c);
+    const pairs = all.filter((x) => x.kind === 'ayah' && x.status === 'active').map((a) => ({ a, t: linkedTafsir(all, a, c.contentPrefs) })).filter((x) => x.t.length);
+    pairs.sort((x, y) => (x.a.text.length + x.t[0]!.text.length) - (y.a.text.length + y.t[0]!.text.length));
+    const pick = pairs[Math.min(pairs.length - 1, 3)];
+    if (pick) return { key: 'preview:' + JSON.stringify(c.display.look), html: contentCard(pick.a, 'معاينة', n, '', pick.t, { hadithExpl: true }, 'both') };
+  }
   if (c.urgent && c.urgent.until > now) {
     return { key: 'urgent:' + c.urgent.text, html: chip('تنبيه عاجل', '') + '<div class="center-stack full"><div class="urgent-text">' + esc(c.urgent.text) + '</div></div>' };
   }
@@ -339,7 +382,12 @@ function mainFor(inp: ViewInput, st: DisplayState): { key: string; html: string 
   const pos = rotationAt(inp, st, groups, cards);
   if (pos.kind === 'content') {
     const pick = pickContent(groups, pos.j)!;
-    return { key: 't:' + pick.item.id + ':' + pick.item.text.length + ':' + pos.k, html: contentCard(pick.item, cardLabel(pick.item, pick.group), n, '', linkedTafsir(allContent(c), pick.item, c.contentPrefs), { hadithExpl: c.contentPrefs.hadithExplanations }) };
+    const taf = linkedTafsir(allContent(c), pick.item, c.contentPrefs);
+    const hide = { hadithExpl: c.contentPrefs.hadithExplanations };
+    const full = withExplanation(pick.item, taf, hide);
+    // Split: the text alone for the first part of its time, then its explanation.
+    const phase = !needsSplit(full) ? 'both' : now < pos.start + pos.dur * splitShare(full) ? 'text' : 'expl';
+    return { key: 't:' + pick.item.id + ':' + pick.item.text.length + ':' + pos.k + ':' + phase, html: contentCard(pick.item, cardLabel(pick.item, pick.group), n, '', taf, hide, phase) };
   }
   const idx = ((pos.ci % cards.length) + cards.length) % cards.length;
   const card = cards[idx]!;
@@ -430,6 +478,7 @@ export function buildFrame(inp: ViewInput): Frame {
   }
   return {
     theme: themeFor(c.display, st.today, inp.now),
+    layout: layoutFor(c.display, st.today, inp.now),
     prayerScreen: st.mode === 'prayer',
     mainKey: main.key,
     mainHtml: main.html,

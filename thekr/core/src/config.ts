@@ -83,7 +83,14 @@ export interface DisplayConfig {
   sound: SoundConfig;
   /** Fonts, sizes and durations chosen by the manager. */
   look: LookConfig;
+  /** Home screen layout by day (sunrise to maghrib) and by night. */
+  layout: { day: LayoutId; night: LayoutId };
 }
+
+/** أ current side panel, ب text first, ج prayer table first, د big clock. */
+export type LayoutId = 'a' | 'b' | 'c' | 'd';
+export const LAYOUTS: readonly LayoutId[] = ['a', 'b', 'c', 'd'];
+export const LAYOUT_NAMES_AR: Record<LayoutId, string> = { a: 'أ · اللوحة الجانبية', b: 'ب · النص أولًا', c: 'ج · جدول الصلوات أولًا', d: 'د · الساعة الكبيرة' };
 
 export type TextFont = 'amiri' | 'naskh' | 'scheherazade' | 'plex';
 export const TEXT_FONTS: readonly TextFont[] = ['amiri', 'naskh', 'scheherazade', 'plex'];
@@ -101,10 +108,13 @@ export interface LookConfig {
   autoDuration: boolean;
   announcementSeconds: number;
   adhkarSeconds: number;
+  /** Where the uploaded logo shows: next to the mosque name, instead of it, or not at all. */
+  logoPlacement: 'beside' | 'replace' | 'off';
+  logoScale: number;
 }
 
 export function defaultLook(): LookConfig {
-  return { textFont: 'amiri', textScale: 100, explanationScale: 100, clockScale: 100, tilesScale: 100, nameScale: 100, autoDuration: true, announcementSeconds: 20, adhkarSeconds: 15 };
+  return { textFont: 'amiri', textScale: 100, explanationScale: 100, clockScale: 100, tilesScale: 100, nameScale: 100, autoDuration: true, announcementSeconds: 20, adhkarSeconds: 15, logoPlacement: 'beside', logoScale: 100 };
 }
 
 export function validateLook(l: LookConfig): ValidationError[] {
@@ -116,6 +126,8 @@ export function validateLook(l: LookConfig): ValidationError[] {
   if (!isBool(l.autoDuration)) e.push({ path: 'autoDuration', message: 'قيمة غير صحيحة' });
   if (!(Number.isInteger(l.announcementSeconds) && l.announcementSeconds >= 5 && l.announcementSeconds <= 300)) e.push({ path: 'announcementSeconds', message: 'من ٥ إلى ٣٠٠ ثانية' });
   if (!(Number.isInteger(l.adhkarSeconds) && l.adhkarSeconds >= 5 && l.adhkarSeconds <= 120)) e.push({ path: 'adhkarSeconds', message: 'من ٥ إلى ١٢٠ ثانية' });
+  if (!['beside', 'replace', 'off'].includes(l.logoPlacement)) e.push({ path: 'logoPlacement', message: 'قيمة غير صحيحة' });
+  if (!(Number.isInteger(l.logoScale) && l.logoScale >= 50 && l.logoScale <= 200)) e.push({ path: 'logoScale', message: 'من ٥٠٪ إلى ٢٠٠٪' });
   return e;
 }
 
@@ -164,6 +176,8 @@ export interface ThekrConfig {
   contentPrefs: SchedulePrefs;
   overrides: Override[];
   system: SystemConfig;
+  /** The mosque's logo as a small image (data URL, resized on the phone), or null. */
+  logo: string | null;
   /** The last change of the regular iqama rules, kept 2 days for the warning banner. */
   iqamaChange: { at: number; before: Settings['prayers'] } | null;
 }
@@ -178,7 +192,7 @@ export function defaultConfig(): ThekrConfig {
     display: {
       theme: 'auto', dayTheme: 'jidar', nightTheme: 'sajjad',
       numerals: 'arabic', clock24: false, showSeconds: true, showLastThird: true,
-      rotateSeconds: 20, weather: { enabled: true }, look: defaultLook(),
+      rotateSeconds: 20, weather: { enabled: true }, look: defaultLook(), layout: { day: 'a', night: 'a' },
       sound: { alertOn: true, alertVolume: 50, iqamaOn: true, iqamaVolume: 60, triggers: { adhan: true, urgent: true, announcement: false, iqamaSoon: false } },
     },
     announcements: [],
@@ -192,6 +206,7 @@ export function defaultConfig(): ThekrConfig {
     contentPrefs: defaultSchedulePrefs(),
     overrides: [],
     iqamaChange: null,
+    logo: null,
     system: { devModeRenewedAt: null, pinHash: null, pinSalt: null, sessions: [], pairToken: null, clockOffsetMs: 0 },
   };
 }
@@ -201,6 +216,10 @@ export function defaultConfig(): ThekrConfig {
 const CONTENT_KINDS: readonly ContentKind[] = ['ayah', 'hadith', 'dhikr', 'postPrayerAdhkar', 'reminder'];
 const isStr = (v: unknown, max: number): v is string => typeof v === 'string' && v.length <= max;
 const isBool = (v: unknown): v is boolean => typeof v === 'boolean';
+/** A logo image small enough to sync: PNG/JPEG/WebP data URL up to ~300 KB. */
+export function isLogo(v: unknown): v is string {
+  return typeof v === 'string' && v.length <= 420000 && /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(v);
+}
 const isTheme = (v: unknown): v is ThemeId => THEME_IDS.includes(v as ThemeId);
 const okDate = (v: unknown) => v === '' || (typeof v === 'string' && parseIsoDate(v) !== null);
 
@@ -282,6 +301,7 @@ export function validateDisplay(d: DisplayConfig): ValidationError[] {
   for (const k of ['clock24', 'showSeconds', 'showLastThird'] as const) if (!isBool(d[k])) e.push({ path: k, message: 'قيمة غير صحيحة' });
   if (!(Number.isInteger(d.rotateSeconds) && d.rotateSeconds >= 5 && d.rotateSeconds <= 300)) e.push({ path: 'rotateSeconds', message: 'من ٥ إلى ٣٠٠ ثانية' });
   validateLook(d.look).forEach((x) => e.push({ path: 'look.' + x.path, message: x.message }));
+  if (!d.layout || !LAYOUTS.includes(d.layout.day) || !LAYOUTS.includes(d.layout.night)) e.push({ path: 'layout', message: 'التخطيط غير معروف' });
   if (!d.weather || !isBool(d.weather.enabled)) e.push({ path: 'weather.enabled', message: 'قيمة غير صحيحة' });
   const sd = d.sound;
   const vol = (v: unknown) => typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= 100;
@@ -318,6 +338,7 @@ export function validateConfig(c: ThekrConfig): ValidationError[] {
   if (!Array.isArray(c.lessons) || c.lessons.length > 30) e.push({ path: 'lessons', message: 'الحد ٣٠ درسًا' });
   else c.lessons.forEach((l, i) => pre(`lessons.${i}`, validateLesson(l)));
   pre('tarawih', validateTarawih(c.tarawih));
+  if (c.logo !== null && c.logo !== undefined && !isLogo(c.logo)) e.push({ path: 'logo', message: 'الشعار غير صالح' });
   if (!Array.isArray(c.overrides) || c.overrides.length > 60) e.push({ path: 'overrides', message: 'الحد ٦٠ تعديلًا' });
   else c.overrides.forEach((o, i) => pre(`overrides.${i}`, validateOverride(o)));
   const s = c.system;
@@ -345,6 +366,7 @@ export function upgradeChecked(raw: unknown): { config: ThekrConfig; errors: Val
       ...d.display, ...(r.display || {}),
       weather: { ...d.display.weather, ...((r.display && r.display.weather) || {}) },
       look: { ...d.display.look, ...((r.display && (r.display as any).look) || {}) },
+      layout: { ...d.display.layout, ...((r.display && (r.display as any).layout) || {}) },
       sound: {
         ...d.display.sound, ...((r.display && r.display.sound) || {}),
         triggers: { ...d.display.sound.triggers, ...((r.display && r.display.sound && r.display.sound.triggers) || {}) },
@@ -362,6 +384,7 @@ export function upgradeChecked(raw: unknown): { config: ThekrConfig; errors: Val
     libraryShown: Array.isArray(r.libraryShown) ? r.libraryShown : [],
     libraryPinned: Array.isArray(r.libraryPinned) ? r.libraryPinned : [],
     contentPrefs: { ...defaultSchedulePrefs(), ...(r.contentPrefs || {}) },
+    logo: isLogo(r.logo) ? r.logo : null,
     iqamaChange: r.iqamaChange && typeof r.iqamaChange.at === 'number' && r.iqamaChange.before ? r.iqamaChange : null,
     system: { ...d.system, ...(r.system || {}) },
     settings: r.settings ? { ...d.settings, ...r.settings } : d.settings,
@@ -401,7 +424,8 @@ export type ConfigOp =
   | { op: 'restore'; backup: unknown }
   | { op: 'lesson.upsert'; item: Lesson }
   | { op: 'lesson.delete'; id: string }
-  | { op: 'tarawih'; tarawih: TarawihConfig };
+  | { op: 'tarawih'; tarawih: TarawihConfig }
+  | { op: 'logo'; logo: string | null };
 
 export type OpResult = { ok: true; config: ThekrConfig } | { ok: false; errors: ValidationError[] };
 
@@ -464,6 +488,10 @@ export function applyOp(c: ThekrConfig, op: ConfigOp, now: number): OpResult {
     }
     case 'lesson.delete':
       n.lessons = n.lessons.filter((x) => x.id !== op.id);
+      break;
+    case 'logo':
+      if (op.logo !== null && !isLogo(op.logo)) return fail('الصورة غير مدعومة أو كبيرة جدًا', 'logo');
+      n.logo = op.logo;
       break;
     case 'tarawih':
       errs = validateTarawih(op.tarawih);
@@ -600,6 +628,12 @@ export function devModeStatus(renewedAt: number | null, now: number): DevModeSta
   const expiresAt = renewedAt + DEV_MODE_SESSION_MS;
   const msLeft = expiresAt - now;
   return { known: true, expiresAt, msLeft, warn: msLeft <= DEV_MODE_WARN_MS, expired: msLeft <= 0 };
+}
+
+/** Which home layout to use right now (same day/night rule as the theme). */
+export function layoutFor(display: DisplayConfig, today: DaySchedule, now: number): LayoutId {
+  const l = display.layout || { day: 'a', night: 'a' };
+  return now >= today.sunrise && now < today.prayers.maghrib.adhan ? l.day : l.night;
 }
 
 /** Which theme to paint right now. */
