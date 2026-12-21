@@ -93,11 +93,12 @@ export type Orientation = 'landscape' | 'portrait-right' | 'portrait-left';
 export const ORIENTATIONS: readonly Orientation[] = ['landscape', 'portrait-right', 'portrait-left'];
 
 /** أ current side panel, ب text first, ج prayer table first, د big clock. */
-export type LayoutId = 'a' | 'b' | 'c' | 'd' | 'h' | 'v1';
-export const LAYOUTS: readonly LayoutId[] = ['a', 'b', 'c', 'd', 'h', 'v1'];
+export type LayoutId = 'a' | 'b' | 'c' | 'd' | 'h' | 'v1' | 'v2' | 'v3' | 'v4' | 'v5' | 'v6' | 'v7';
+export const LAYOUTS: readonly LayoutId[] = ['a', 'b', 'c', 'd', 'h', 'v1', 'v2', 'v3', 'v4', 'v5', 'v6', 'v7'];
 /** Layouts drawn for a TV mounted upright. */
-export const PORTRAIT_LAYOUTS: readonly LayoutId[] = ['v1'];
-export const LAYOUT_NAMES_AR: Record<LayoutId, string> = { a: 'أ · اللوحة الجانبية', b: 'ب · النص أولًا', c: 'ج · جدول الصلوات أولًا', d: 'د · الساعة الكبيرة', h: 'ح · النصوص بملء الشاشة', v1: 'عمودي ١ · الساعة ثم النص ثم الجدول' };
+export const PORTRAIT_LAYOUTS: readonly LayoutId[] = ['v1', 'v2', 'v3', 'v4', 'v5', 'v6', 'v7'];
+export const LAYOUT_NAMES_AR: Record<LayoutId, string> = { a: 'أ · اللوحة الجانبية', b: 'ب · النص أولًا', c: 'ج · جدول الصلوات أولًا', d: 'د · الساعة الكبيرة', h: 'ح · النصوص بملء الشاشة', v1: 'عمودي ١ · الساعة ثم النص ثم الجدول', v2: 'عمودي ٢ · النص أولًا',
+  v3: 'عمودي ٣ · الساعة الكبيرة', v4: 'عمودي ٤ · النص بملء الشاشة', v5: 'عمودي ٥ · المحراب', v6: 'عمودي ٦ · العدّ التنازلي', v7: 'عمودي ٧ · لوحة المسجد' };
 
 export type TextFont = 'amiri' | 'naskh' | 'scheherazade' | 'plex';
 export const TEXT_FONTS: readonly TextFont[] = ['amiri', 'naskh', 'scheherazade', 'plex'];

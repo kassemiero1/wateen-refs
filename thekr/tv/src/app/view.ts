@@ -24,6 +24,10 @@ export interface Frame {
   theme: ThemeId;
   layout: string;
   orientation: string;
+  /** Share of the wait to the next prayer that has passed (0–1), for the countdown ring. */
+  nextProgress: number;
+  boardKey: string;
+  boardHtml: string;
   prayerScreen: boolean;
   /** Changes only when the centre card's content changes (avoids flicker). */
   mainKey: string;
@@ -459,6 +463,45 @@ function sideNote(inp: ViewInput, st: DisplayState): { key: string; html: string
   return { key: 'none', html: '' };
 }
 
+/** Side cards for the mosque-board layout: today's lessons, Tarawih and announcements. */
+function boardFor(inp: ViewInput, st: DisplayState): { key: string; html: string } {
+  const c = inp.config;
+  const n = c.display.numerals;
+  const off = c.settings.location.utcOffsetMinutes;
+  const t = (ms: number) => timeText(ms, off, c.display.clock24, n);
+  const today = st.today;
+  const cards: string[] = [];
+  for (const l of lessonsOn(c.lessons, today.epochDay)) {
+    const slot = today.prayers[l.prayer];
+    if (inp.now >= slot.iqama + 90 * 60000) continue;
+    cards.push('<div class="board-card"><div class="board-h">درس اليوم</div><div class="board-t">' + esc(l.title) + '</div>' +
+      (l.teacher ? '<div class="board-s">' + esc(l.teacher) + '</div>' : '') + '<div class="board-s">بعد صلاة ' + esc(PRAYER_NAMES_AR[l.prayer]) + ' · ' + t(slot.iqama) + '</div></div>');
+  }
+  const tw = tarawihTonight(c, today.epochDay);
+  if (tw) cards.push('<div class="board-card"><div class="board-h">صلاة التراويح · الليلة ' + digits(tw.night, n) + '</div>' +
+    (tw.reading ? '<div class="board-t">' + esc(nd(tw.reading, n)) + '</div>' : '') + (tw.imam ? '<div class="board-s">' + esc(tw.imam) + '</div>' : '') + '</div>');
+  for (const a of activeAnnouncements(c.announcements, today.date)) {
+    cards.push('<div class="board-card"><div class="board-h">إعلان</div>' + (a.title ? '<div class="board-t">' + esc(a.title) + '</div>' : '') +
+      (a.text ? '<div class="board-s">' + esc(a.text) + '</div>' : '') + '</div>');
+  }
+  if (!cards.length) return { key: 'none', html: '' };
+  // Two cards at a time; more take turns every 20 seconds.
+  const pages = Math.ceil(cards.length / 2);
+  const pg = Math.floor(inp.now / 20000) % pages;
+  const html = cards.slice(pg * 2, pg * 2 + 2).join('');
+  return { key: html, html };
+}
+
+/** How far the wait from the last prayer time to the next one has gone. */
+function nextProgress(st: DisplayState, now: number): number {
+  const d = st.today;
+  const marks = [d.prayers.isha.adhan - 86400000, d.prayers.fajr.adhan, d.sunrise, d.prayers.dhuhr.adhan, d.prayers.asr.adhan, d.prayers.maghrib.adhan, d.prayers.isha.adhan];
+  let prev = marks[0]!;
+  for (const m of marks) if (m <= now) prev = m;
+  const span = st.next.adhan - prev;
+  return span > 0 ? Math.max(0, Math.min(1, (now - prev) / span)) : 0;
+}
+
 export function buildFrame(inp: ViewInput): Frame {
   const c = inp.config;
   const n = c.display.numerals;
@@ -481,6 +524,8 @@ export function buildFrame(inp: ViewInput): Frame {
     theme: themeFor(c.display, st.today, inp.now),
     layout: layoutFor(c.display, st.today, inp.now),
     orientation: c.display.orientation || 'landscape',
+    nextProgress: nextProgress(st, inp.now),
+    ...(() => { const lay = layoutFor(c.display, st.today, inp.now); const b = lay === 'v7' ? boardFor(inp, st) : { key: 'none', html: '' }; return { boardKey: b.key, boardHtml: b.html }; })(),
     prayerScreen: st.mode === 'prayer',
     mainKey: main.key,
     mainHtml: main.html,

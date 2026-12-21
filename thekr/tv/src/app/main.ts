@@ -386,6 +386,8 @@ function render() {
   setText('nextCount', f.next.countdown);
   setHtml('sideNote', f.sideNoteKey, f.sideNoteHtml);
   setHtml('tiles', f.tilesKey, f.tilesHtml);
+  setHtml('board', f.boardKey, f.boardHtml);
+  $('screen').style.setProperty('--np', f.nextProgress.toFixed(4));
   const six = !config.display.showLastThird;
   $('tiles').classList.toggle('six', six);
   // Main panel: content changes fade; live countdowns inside update in place.
