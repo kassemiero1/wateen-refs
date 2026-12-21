@@ -1,6 +1,6 @@
 {
   "name": "thekr-tv",
-  "version": "0.3.8",
+  "version": "0.3.9",
   "private": true,
   "description": "Thekr mosque display for LG webOS TVs: TV app, local service and phone panel",
   "scripts": {

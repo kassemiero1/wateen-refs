@@ -7,8 +7,8 @@
 import type { PrayerId } from './settings.js';
 
 /** Important fasting days with a reminder card (see days.ts). */
-export type DayCardId = 'white' | 'monday' | 'arafah' | 'tasua' | 'ashura' | 'shawwal';
-export const DAY_CARD_IDS: readonly DayCardId[] = ['white', 'monday', 'arafah', 'tasua', 'ashura', 'shawwal'];
+export type DayCardId = 'white' | 'monday' | 'thursday' | 'dhulhijja10' | 'arafah' | 'tasua' | 'ashura' | 'shawwal';
+export const DAY_CARD_IDS: readonly DayCardId[] = ['white', 'monday', 'thursday', 'dhulhijja10', 'arafah', 'tasua', 'ashura', 'shawwal'];
 
 export type ContentStatus = 'active' | 'hidden';
 export type ContentKind = 'ayah' | 'hadith' | 'dhikr' | 'postPrayerAdhkar' | 'reminder';

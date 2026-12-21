@@ -10,7 +10,7 @@ import { buildDaySchedule } from './schedule.js';
 import { weekday } from './time.js';
 
 export const DAY_CARD_NAMES_AR: Record<DayCardId, string> = {
-  white: 'الأيام البيض', monday: 'صيام يوم الاثنين', arafah: 'يوم عرفة', tasua: 'يوم تاسوعاء', ashura: 'يوم عاشوراء', shawwal: 'ست من شوال',
+  white: 'الأيام البيض', monday: 'صيام يوم الاثنين', thursday: 'صيام يوم الخميس', dhulhijja10: 'عشر ذي الحجة', arafah: 'يوم عرفة', tasua: 'يوم تاسوعاء', ashura: 'يوم عاشوراء', shawwal: 'ست من شوال',
 };
 
 export function defaultDayReminders(): Record<DayCardId, boolean> {
@@ -28,12 +28,14 @@ function noFast(h: HijriDate): boolean {
 export function dayCardsFor(h: HijriDate, wd: number): DayCardId[] {
   if (noFast(h)) return [];
   const out: DayCardId[] = [];
+  if (h.month === 12 && h.day >= 1 && h.day <= 8) out.push('dhulhijja10');
   if (h.month === 12 && h.day === 9) out.push('arafah');
   if (h.month === 1 && h.day === 9) out.push('tasua');
   if (h.month === 1 && h.day === 10) out.push('ashura');
   if (h.month !== 9 && h.day >= 13 && h.day <= 15) out.push('white');
   if (h.month === 10 && h.day >= 2 && h.day <= 20) out.push('shawwal');
   if (h.month !== 9 && wd === 1) out.push('monday');
+  if (h.month !== 9 && wd === 4) out.push('thursday');
   return out;
 }
 
@@ -45,6 +47,9 @@ export interface DayCard {
   title: string;
   line: string;
 }
+
+const AR_DIGITS = '٠١٢٣٤٥٦٧٨٩';
+const arNum = (n: number) => String(n).replace(/[0-9]/g, (d) => AR_DIGITS.charAt(+d));
 
 const AR_DAY: Record<number, string> = { 13: 'الثالث عشر', 14: 'الرابع عشر', 15: 'الخامس عشر' };
 
@@ -62,6 +67,8 @@ export function activeDayCards(c: ThekrConfig, epochDay: number, now: number): D
     let line = dayWord + ' ' + DAY_CARD_NAMES_AR[id];
     if (id === 'white') line = dayWord + ' ' + AR_DAY[h.day] + ' من ' + month + '، من الأيام البيض (١٣ و١٤ و١٥ من كل شهر هجري)';
     if (id === 'monday') line = dayWord + ' يوم الاثنين';
+    if (id === 'thursday') line = dayWord + ' يوم الخميس';
+    if (id === 'dhulhijja10') line = dayWord + ' ' + arNum(h.day) + ' من ذي الحجة، من أيام العشر';
     if (id === 'arafah') line = dayWord + ' يوم عرفة، التاسع من ذي الحجة';
     if (id === 'tasua') line = dayWord + ' يوم تاسوعاء، التاسع من محرم';
     if (id === 'ashura') line = dayWord + ' يوم عاشوراء، العاشر من محرم';

@@ -237,6 +237,8 @@ test('important-day cards: dates, no-fast days, evening before, on/off', async (
   assert.deepEqual(d.dayCardsFor({ year: 1448, month: 10, day: 1 } as any, 1), []); // Eid
   assert.deepEqual(d.dayCardsFor({ year: 1448, month: 9, day: 14 } as any, 1), []); // Ramadan
   assert.deepEqual(d.dayCardsFor({ year: 1448, month: 1, day: 10 } as any, 2), ['ashura']);
+  assert.deepEqual(d.dayCardsFor({ year: 1448, month: 12, day: 3 } as any, 4), ['dhulhijja10', 'thursday']);
+  assert.deepEqual(d.dayCardsFor({ year: 1448, month: 9, day: 3 } as any, 4), []); // Ramadan
   let c = m.defaultConfig();
   // 21 Dec 2026 (Monday, 12 Rajab): Monday card by day, white days card from Maghrib.
   const ed = ymdToEpochDay(2026, 12, 21);

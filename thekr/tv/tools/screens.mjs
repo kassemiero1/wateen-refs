@@ -64,6 +64,9 @@ const shots = [
   ['day-arafah', R(2027, 5, 15, 9, 0), { pick: 'يوم عرفة' }],
   ['day-ashura', R(2027, 6, 15, 9, 0), { pick: 'يوم عاشوراء' }],
   ['day-white-v1', R(2026, 12, 22, 9, 0), { pick: 'الأيام البيض', layout: 'v1', orient: 'portrait-right' }],
+  ['day-thursday', R(2026, 12, 24, 13, 0), { pick: 'صيام يوم الخميس' }],
+  ['day-dhulhijja10', R(2027, 5, 9, 10, 0), { pick: 'عشر ذي الحجة' }],
+  ['tirmidhi-grade', R(2027, 2, 20, 13, 0), { pick: 'قال الترمذي', cats: ['month'], steps: 160 }],
   ['adab-neighbour', R(2026, 12, 16, 12, 30), { pick: 'بالجار' }],
   ['h-night', R(2026, 12, 16, 20, 10), { layout: 'h' }],
   ['h-day', R(2026, 12, 16, 12, 30), { layout: 'h', sample: true }],
@@ -137,6 +140,10 @@ for (const [name, at, o] of shots) {
       c.contentPrefs = { auto: false, categoriesOff: ['quran','tafsir','hadith','nawawi40','tawhid','athar','fatawa','adhkar','month','sunnah','night','prayer'], morningMinutesAfterSunrise: 120, suhoorMinutes: 60, rotation: 'continuous', perPeriod: 6, tafsir: 'mukhtasar', hadithExplanations: true };
       c.content = [{ id: 'sp1', kind: 'ayah', category: 'reminder', text: '[نص تجريبي طويل للاختبار فقط] '.repeat(9), source: '[المصدر]', status: 'active', explanation: '[شرح تجريبي طويل للاختبار فقط] '.repeat(14), explanationSource: '[مصدر الشرح]' }];
     }
+    if (o.cats) {
+      const all = ['quran','tafsir','hadith','nawawi40','tawhid','athar','fatawa','adhkar','month','sunnah','night','prayer','reminder','adab','days'];
+      c.contentPrefs = { auto: false, categoriesOff: all.filter((k) => !o.cats.includes(k)), morningMinutesAfterSunrise: 120, suhoorMinutes: 60, rotation: 'continuous', perPeriod: 60, tafsir: 'mukhtasar', hadithExplanations: true };
+    }
     if (o.tarawih) c.tarawih = { enabled: true, imam: 'الشيخ [اسم الإمام]', nights: Array.from({ length: 30 }, (_, i) => ({ reading: 'الجزء ' + (i + 1), imam: '' })) };
     if (o.lesson) c.lessons = [{ id: 'l1', title: '[عنوان الدرس]', teacher: '[اسم الشيخ]', prayer: 'maghrib', weekdays: [1], dates: [], startDate: '', endDate: '', enabled: true }];
     localStorage.setItem('thekr.config', JSON.stringify(c));
@@ -152,7 +159,7 @@ for (const [name, at, o] of shots) {
   }
   if (o.pick) {
     // Step the clock until the wanted card is on screen.
-    for (let i = 0; i < 40; i++) {
+    for (let i = 0; i < (o.steps || 40); i++) {
       const txt = await page.evaluate(() => document.body.innerText);
       if (txt.includes(o.pick)) break;
       await page.evaluate((k) => window.__thekr.setNowOffset(k * 20000), i + 1);
