@@ -2,7 +2,7 @@
 // strings, so the same code runs in tests and on the TV.
 
 import {
-  activeAnnouncements, allContent, buildDaySchedule, computeState, adhanTexts, contentGroups, iqamaChanges, lessonsOn, tarawihTonight, devModeStatus, linkedTafsir, displayableContent,
+  activeAnnouncements, allContent, buildDaySchedule, computeState, adhanTexts, contentGroups, iqamaChanges, lessonsOn, tarawihTonight, activeDayCards, devModeStatus, linkedTafsir, displayableContent,
   lastThirdOfNight, pickContent, postPrayerAdhkar, CATEGORY_NAMES_AR, OCCASION_NAMES_AR, PRAYER_NAMES_AR, themeFor, layoutFor, DAY,
   type ContentItem, type DisplayState, type PrayerId, type ThekrConfig, type ThemeId,
 } from '../../../core/src/index.js';
@@ -224,6 +224,16 @@ function normalCards(inp: ViewInput, st: DisplayState): Card[] {
       html: chip('إعلان', '') + '<div class="center-stack ann">' + (a.title ? '<div class="ann-title">' + esc(a.title) + '</div>' : '') +
         (a.text ? '<div class="ann-text">' + esc(a.text) + '</div>' : '') + '</div>',
     });
+  }
+
+  // Important fasting days: from Maghrib of the evening before until Maghrib of the day.
+  for (const dc of activeDayCards(c, today.epochDay, now)) {
+    const items = allContent(c).filter((i) => i.status === 'active' && i.dayCards && i.dayCards.includes(dc.id));
+    if (!items.length) continue;
+    const it = items[Math.floor(now / 60000) % items.length]!;
+    // The day card keeps to the hadith itself (its explanation still shows in the usual rotation).
+    const html = contentCard({ ...it, explanation: undefined, explanationSource: undefined }, dc.title, n).replace('<div class="content-body">', '<div class="content-body"><div class="day-line">' + esc(nd(dc.line, n)) + '</div>');
+    cards.push({ key: 'day:' + dc.id + ':' + dc.when + ':' + it.id, html });
   }
 
   if (!hasContent(inp, st)) {

@@ -2,7 +2,7 @@
 // ContentItems. Anything that is not verified, or lacks text or a reference, is
 // rejected with a reason; nothing is guessed or filled in.
 
-import { CONTENT_CATEGORIES, OCCASIONS, type ContentCategory, type ContentItem, type ContentKind, type Occasion } from './content.js';
+import { CONTENT_CATEGORIES, DAY_CARD_IDS, OCCASIONS, type DayCardId, type ContentCategory, type ContentItem, type ContentKind, type Occasion } from './content.js';
 
 export interface ImportResult { items: ContentItem[]; errors: string[]; sources: { id: string; title: string }[] }
 
@@ -59,6 +59,11 @@ export function importLibrary(raw: unknown): ImportResult {
       it.forId = x.for_id;
     }
     if (x.source && typeof x.source.book === 'string' && x.source.book) it.book = x.source.book;
+    if (x.day_card) {
+      const dc = String(x.day_card).split(',').map((v) => v.trim()) as DayCardId[];
+      if (!dc.every((v) => DAY_CARD_IDS.includes(v))) return bad('unknown day_card ' + x.day_card);
+      it.dayCards = dc;
+    }
     if (x.repeat) it.repeat = x.repeat;
     if (months.length) it.months = months;
     if (occasions.length) it.occasions = occasions;

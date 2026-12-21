@@ -6,15 +6,20 @@
 
 import type { PrayerId } from './settings.js';
 
+/** Important fasting days with a reminder card (see days.ts). */
+export type DayCardId = 'white' | 'monday' | 'arafah' | 'tasua' | 'ashura' | 'shawwal';
+export const DAY_CARD_IDS: readonly DayCardId[] = ['white', 'monday', 'arafah', 'tasua', 'ashura', 'shawwal'];
+
 export type ContentStatus = 'active' | 'hidden';
 export type ContentKind = 'ayah' | 'hadith' | 'dhikr' | 'postPrayerAdhkar' | 'reminder';
 
 /** Library sections the manager can turn on or off as a whole. */
-export type ContentCategory = 'quran' | 'tafsir' | 'hadith' | 'nawawi40' | 'tawhid' | 'athar' | 'fatawa' | 'adhkar' | 'month' | 'sunnah' | 'night' | 'prayer' | 'reminder';
-export const CONTENT_CATEGORIES: readonly ContentCategory[] = ['quran', 'tafsir', 'hadith', 'nawawi40', 'tawhid', 'athar', 'fatawa', 'adhkar', 'month', 'sunnah', 'night', 'prayer', 'reminder'];
+export type ContentCategory = 'quran' | 'tafsir' | 'hadith' | 'nawawi40' | 'tawhid' | 'athar' | 'fatawa' | 'adhkar' | 'month' | 'sunnah' | 'night' | 'prayer' | 'reminder' | 'adab' | 'days';
+export const CONTENT_CATEGORIES: readonly ContentCategory[] = ['quran', 'tafsir', 'hadith', 'nawawi40', 'tawhid', 'athar', 'fatawa', 'adhkar', 'month', 'sunnah', 'night', 'prayer', 'reminder', 'adab', 'days'];
 export const CATEGORY_NAMES_AR: Record<ContentCategory, string> = {
   quran: 'القرآن الكريم', tafsir: 'تفسير السعدي', hadith: 'الحديث', nawawi40: 'الأربعون النووية', tawhid: 'التوحيد',
   athar: 'الآثار', fatawa: 'فتاوى ابن تيمية', adhkar: 'الأذكار', month: 'محتوى الشهر', sunnah: 'السنن المهجورة', night: 'قيام الليل والسحر', prayer: 'فضل الصلاة', reminder: 'تذكير',
+  adab: 'الآداب والأخلاق (الجار والوالدان والرحم)', days: 'الأيام الفاضلة',
 };
 
 /**
@@ -68,6 +73,8 @@ export interface ContentItem {
   priority?: number;
   /** Shown more often, whatever the time. */
   pinned?: boolean;
+  /** Shown only on these important-day cards (e.g. the white days), not in the usual rotation. */
+  dayCards?: DayCardId[];
   /** Gregorian date range YYYY-MM-DD, inclusive. */
   startDate?: string;
   endDate?: string;

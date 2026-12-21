@@ -397,3 +397,5 @@ main { flex: 1; min-width: 0; background: var(--panel); border: 1px solid var(--
 .board-h { font-size: 24px; color: var(--accent); }
 .board-t { font-size: 34px; font-weight: 600; line-height: 1.4; }
 .board-s { font-size: 26px; color: var(--soft); line-height: 1.5; }
+
+.day-line { font-size: 30px; font-weight: 600; color: var(--accent); text-align: center; margin-bottom: 6px; }

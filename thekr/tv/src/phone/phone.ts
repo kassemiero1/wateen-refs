@@ -3,9 +3,9 @@
 // again by the TV before it reaches the screen.
 
 import {
-  allContent, backupConfig, defaultLook, iqamaDelay, TEXT_FONTS, TEXT_FONT_NAMES_AR, LAYOUTS, LAYOUT_NAMES_AR, PORTRAIT_LAYOUTS, buildDaySchedule, CATEGORY_NAMES_AR, OCCASION_NAMES_AR, OCCASIONS, CONTENT_CATEGORIES, TAFSIR_CHOICES, TAFSIR_NAMES_AR, computeState, HIJRI_MONTHS_AR, devModeStatus, isoDate, localEpochDay, PRAYER_IDS, PRAYER_NAMES_AR,
+  allContent, backupConfig, defaultLook, iqamaDelay, TEXT_FONTS, TEXT_FONT_NAMES_AR, LAYOUTS, LAYOUT_NAMES_AR, PORTRAIT_LAYOUTS, DAY_CARD_IDS, DAY_CARD_NAMES_AR, defaultDayReminders, buildDaySchedule, CATEGORY_NAMES_AR, OCCASION_NAMES_AR, OCCASIONS, CONTENT_CATEGORIES, TAFSIR_CHOICES, TAFSIR_NAMES_AR, computeState, HIJRI_MONTHS_AR, devModeStatus, isoDate, localEpochDay, PRAYER_IDS, PRAYER_NAMES_AR,
   THEME_IDS, THEME_NAMES_AR, validateSettings,
-  type Announcement, type ConfigOp, type Lesson, type ContentCategory, type ContentItem, type TextFont, type ContentKind, type Occasion, type DisplayConfig, type PrayerId, type LayoutId, type LookConfig,
+  type Announcement, type ConfigOp, type Lesson, type ContentCategory, type ContentItem, type TextFont, type ContentKind, type Occasion, type DisplayConfig, type PrayerId, type LayoutId, type LookConfig, type DayCardId,
   type Settings, type ThekrConfig,
 } from '../../../core/src/index.js';
 import { countdown, daysText, digits, esc, gregText, hijriText, localParts, timeText } from '../shared/format.js';
@@ -432,7 +432,16 @@ function scheduleCard(): string {
     '<label class="f">التفسير تحت الآية<select id="sp_taf">' + TAFSIR_CHOICES.map((v) => '<option value="' + v + '"' + (p.tafsir === v ? ' selected' : '') + '>' + TAFSIR_NAMES_AR[v] + '</option>').join('') + '</select></label>' +
     '<label class="chk"><input id="sp_hex" type="checkbox"' + (p.hadithExplanations ? ' checked' : '') + '>إظهار شرح مختصر تحت الحديث (إن وُجد)</label>' +
     '<details><summary class="f">الأقسام الظاهرة (' + digits(CONTENT_CATEGORIES.length - p.categoriesOff.length, n) + ' من ' + digits(CONTENT_CATEGORIES.length, n) + ')</summary><div class="two">' + cats + '</div></details>' +
-    '<div class="btns"><button class="btn primary" data-a="savePrefs">حفظ الجدولة</button></div></div></section>';
+    '<div class="btns"><button class="btn primary" data-a="savePrefs">حفظ الجدولة</button></div></div></section>' +
+    dayRemindersCard();
+}
+
+function dayRemindersCard(): string {
+  const c = S.config!;
+  const on = { ...defaultDayReminders(), ...(c.dayReminders || {}) };
+  return '<section class="s"><h3>تذكير الأيام الفاضلة</h3><div class="card"><p class="help">بطاقة تظهر من مغرب الليلة السابقة حتى مغرب اليوم نفسه، فيها التاريخ وحديث صحيح بمصدره يذكر الفضل. التواريخ حسب تقويم أم القرى؛ أوقف أي بطاقة إذا اختلفت رؤية الهلال.</p>' +
+    DAY_CARD_IDS.map((id) => '<label class="chk"><input class="dr_on" type="checkbox" value="' + id + '"' + (on[id] ? ' checked' : '') + '>' + DAY_CARD_NAMES_AR[id] + '</label>').join('') +
+    '<div class="btns"><button class="btn primary" data-a="saveDayRem">حفظ</button></div></div></section>';
 }
 
 function tabContent() {
@@ -872,6 +881,13 @@ async function action(a: string, el: HTMLElement) {
     }
     case 'toggleContent': await op({ op: 'content.show', id, show: el.getAttribute('data-show') === '1' }, el.getAttribute('data-show') === '1' ? 'يظهر على الشاشة' : 'أُخفي'); return;
     case 'pinContent': await op({ op: 'content.pin', id, pinned: el.getAttribute('data-pin') === '1' }, el.getAttribute('data-pin') === '1' ? 'ثُبّت' : 'أُلغي التثبيت'); return;
+    case 'saveDayRem': {
+      const on = Array.prototype.slice.call(document.querySelectorAll('.dr_on:checked')).map((e: HTMLInputElement) => e.value);
+      const d = {} as Record<DayCardId, boolean>;
+      for (const k of DAY_CARD_IDS) d[k] = on.includes(k);
+      await op({ op: 'dayReminders', dayReminders: d }, 'حُفظ تذكير الأيام الفاضلة');
+      return;
+    }
     case 'savePrefs': {
       const on = Array.prototype.slice.call(document.querySelectorAll('.sp_cat:checked')).map((e: HTMLInputElement) => e.value);
       await op({ op: 'contentPrefs', prefs: { auto: checked('sp_auto'), categoriesOff: CONTENT_CATEGORIES.filter((k) => !on.includes(k)), morningMinutesAfterSunrise: intVal('sp_morning'), suhoorMinutes: intVal('sp_suhoor'), rotation: val('sp_rot') as 'continuous', perPeriod: intVal('sp_per'), tafsir: val('sp_taf') as 'auto', hadithExplanations: checked('sp_hex') } }, 'حُفظت الجدولة');

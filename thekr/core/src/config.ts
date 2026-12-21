@@ -5,7 +5,8 @@
 import type { ContentItem, ContentKind } from './content.js';
 import { LIBRARY } from './library.js';
 import { defaultSchedulePrefs, TAFSIR_CHOICES, type SchedulePrefs } from './scheduler.js';
-import { CONTENT_CATEGORIES, OCCASIONS } from './content.js';
+import { CONTENT_CATEGORIES, DAY_CARD_IDS, OCCASIONS, type DayCardId } from './content.js';
+import { defaultDayReminders } from './days.js';
 import { buildDaySchedule, type DaySchedule } from './schedule.js';
 import {
   defaultSettings, PRAYER_IDS, validateOverride, validateSettings, pruneOverrides,
@@ -184,6 +185,8 @@ export interface ThekrConfig {
   contentPrefs: SchedulePrefs;
   overrides: Override[];
   system: SystemConfig;
+  /** Important-day reminder cards, each on or off (white days, Monday, Arafah…). */
+  dayReminders: Record<DayCardId, boolean>;
   /** The mosque's logo as a small image (data URL, resized on the phone), or null. */
   logo: string | null;
   /** The last change of the regular iqama rules, kept 2 days for the warning banner. */
@@ -215,6 +218,7 @@ export function defaultConfig(): ThekrConfig {
     overrides: [],
     iqamaChange: null,
     logo: null,
+    dayReminders: defaultDayReminders(),
     system: { devModeRenewedAt: null, pinHash: null, pinSalt: null, sessions: [], pairToken: null, clockOffsetMs: 0 },
   };
 }
@@ -394,6 +398,7 @@ export function upgradeChecked(raw: unknown): { config: ThekrConfig; errors: Val
     libraryPinned: Array.isArray(r.libraryPinned) ? r.libraryPinned : [],
     contentPrefs: { ...defaultSchedulePrefs(), ...(r.contentPrefs || {}) },
     logo: isLogo(r.logo) ? r.logo : null,
+    dayReminders: { ...defaultDayReminders(), ...(r.dayReminders && typeof r.dayReminders === 'object' ? r.dayReminders : {}) },
     iqamaChange: r.iqamaChange && typeof r.iqamaChange.at === 'number' && r.iqamaChange.before ? r.iqamaChange : null,
     system: { ...d.system, ...(r.system || {}) },
     settings: r.settings ? { ...d.settings, ...r.settings } : d.settings,
@@ -434,7 +439,8 @@ export type ConfigOp =
   | { op: 'lesson.upsert'; item: Lesson }
   | { op: 'lesson.delete'; id: string }
   | { op: 'tarawih'; tarawih: TarawihConfig }
-  | { op: 'logo'; logo: string | null };
+  | { op: 'logo'; logo: string | null }
+  | { op: 'dayReminders'; dayReminders: Record<DayCardId, boolean> };
 
 export type OpResult = { ok: true; config: ThekrConfig } | { ok: false; errors: ValidationError[] };
 
@@ -498,6 +504,13 @@ export function applyOp(c: ThekrConfig, op: ConfigOp, now: number): OpResult {
     case 'lesson.delete':
       n.lessons = n.lessons.filter((x) => x.id !== op.id);
       break;
+    case 'dayReminders': {
+      const d = op.dayReminders as any;
+      if (!d || typeof d !== 'object' || !DAY_CARD_IDS.every((k) => typeof d[k] === 'boolean')) return fail('قيمة غير صحيحة', 'dayReminders');
+      n.dayReminders = { ...defaultDayReminders() };
+      for (const k of DAY_CARD_IDS) n.dayReminders[k] = d[k];
+      break;
+    }
     case 'logo':
       if (op.logo !== null && !isLogo(op.logo)) return fail('الصورة غير مدعومة أو كبيرة جدًا', 'logo');
       n.logo = op.logo;

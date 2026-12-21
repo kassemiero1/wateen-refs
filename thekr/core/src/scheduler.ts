@@ -113,7 +113,9 @@ export function contentGroups(all: readonly ContentItem[], ctx: PickContext): Gr
     // Tafsir linked to an ayah shows under that ayah, not on its own.
     .filter((i) => !i.forId)
     // Adhan texts belong only to the adhan screen.
-    .filter((i) => !(i.occasions && i.occasions.includes('adhan')));
+    .filter((i) => !(i.occasions && i.occasions.includes('adhan')))
+    // Important-day texts show on their day's card only.
+    .filter((i) => !(i.category === 'days'));
 
   if (!prefs.auto) {
     return base.length ? [{ key: 'all', items: base.slice().sort(byPriority), weight: 1 }] : [];

@@ -226,3 +226,27 @@ test('upright TV: orientation checked, layouts fall back to ones that fit', asyn
   assert.equal(m.layoutFor({ ...c.display, orientation: 'landscape' }, day, day.prayers.isha.adhan), 'a');
   assert.equal(m.layoutFor({ ...c.display, orientation: 'landscape', layout: { day: 'h', night: 'h' } }, day, day.prayers.isha.adhan), 'h');
 });
+
+test('important-day cards: dates, no-fast days, evening before, on/off', async () => {
+  const m = await import('../src/config.js');
+  const d = await import('../src/days.js');
+  const { buildDaySchedule } = await import('../src/schedule.js');
+  const { ymdToEpochDay } = await import('../src/time.js');
+  assert.deepEqual(d.dayCardsFor({ year: 1448, month: 12, day: 9 } as any, 3), ['arafah']);
+  assert.deepEqual(d.dayCardsFor({ year: 1448, month: 12, day: 13 } as any, 3), []); // Tashreeq
+  assert.deepEqual(d.dayCardsFor({ year: 1448, month: 10, day: 1 } as any, 1), []); // Eid
+  assert.deepEqual(d.dayCardsFor({ year: 1448, month: 9, day: 14 } as any, 1), []); // Ramadan
+  assert.deepEqual(d.dayCardsFor({ year: 1448, month: 1, day: 10 } as any, 2), ['ashura']);
+  let c = m.defaultConfig();
+  // 21 Dec 2026 (Monday, 12 Rajab): Monday card by day, white days card from Maghrib.
+  const ed = ymdToEpochDay(2026, 12, 21);
+  const s = buildDaySchedule(c.settings, ed);
+  assert.deepEqual(d.activeDayCards(c, ed, s.prayers.dhuhr.adhan).map((x) => x.id + ':' + x.when), ['monday:today']);
+  assert.deepEqual(d.activeDayCards(c, ed, s.prayers.isha.adhan).map((x) => x.id + ':' + x.when), ['white:tomorrow']);
+  const r = m.applyOp(c, { op: 'dayReminders', dayReminders: { ...d.defaultDayReminders(), white: false } }, 1);
+  assert.ok(r.ok); c = (r as any).config;
+  assert.equal(d.activeDayCards(c, ed, s.prayers.isha.adhan).length, 0);
+  // Day texts are in the library and stay out of the usual rotation.
+  const lib = m.allContent(c).filter((i) => i.dayCards && i.dayCards.includes('white'));
+  assert.ok(lib.length >= 2);
+});
