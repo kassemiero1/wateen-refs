@@ -365,6 +365,7 @@ function render() {
   if (document.body.className !== themeClass) document.body.className = themeClass;
   applyLook(vc.display.look);
   applyLogo(config.logo, vc.display.look.logoPlacement);
+  if (f.orientation !== orientation) { orientation = f.orientation; fit(); lastFrameKeys = {}; }
   const layoutClass = 'layout-' + f.layout;
   const scr = $('screen');
   if (!scr.classList.contains(layoutClass)) {
@@ -445,12 +446,30 @@ function loop() {
   setTimeout(loop, 1000 - (t % 1000) + 5);
 }
 
+let orientation = 'landscape';
+/** Scales the 1920×1080 stage to the window. On a TV mounted upright the stage is
+ *  1080×1920 and turned a quarter turn, so it reads upright on the wall. */
 function fit() {
-  const s = Math.min(window.innerWidth / 1920, window.innerHeight / 1080);
+  const W = window.innerWidth;
+  const H = window.innerHeight;
   const stage = $('stage');
-  stage.style.transform = s === 1 ? '' : 'scale(' + s + ')';
-  stage.style.left = Math.max(0, (window.innerWidth - 1920 * s) / 2) + 'px';
-  stage.style.top = Math.max(0, (window.innerHeight - 1080 * s) / 2) + 'px';
+  const upright = orientation !== 'landscape';
+  stage.classList.toggle('portrait', upright);
+  const s = Math.min(W / 1920, H / 1080);
+  const ox = Math.max(0, (W - 1920 * s) / 2);
+  const oy = Math.max(0, (H - 1080 * s) / 2);
+  if (!upright) {
+    stage.style.transform = s === 1 ? '' : 'scale(' + s + ')';
+    stage.style.left = ox + 'px';
+    stage.style.top = oy + 'px';
+    return;
+  }
+  stage.style.left = '0px';
+  stage.style.top = '0px';
+  // portrait-right: the TV's top edge is turned to the right, so the picture turns a quarter turn clockwise.
+  stage.style.transform = orientation === 'portrait-right'
+    ? 'translate(' + (ox + 1920 * s) + 'px,' + oy + 'px) rotate(90deg) scale(' + s + ')'
+    : 'translate(' + ox + 'px,' + (oy + 1080 * s) + 'px) rotate(-90deg) scale(' + s + ')';
 }
 
 /* ---------------- toast ---------------- */

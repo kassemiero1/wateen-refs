@@ -85,12 +85,19 @@ export interface DisplayConfig {
   look: LookConfig;
   /** Home screen layout by day (sunrise to maghrib) and by night. */
   layout: { day: LayoutId; night: LayoutId };
+  /** How the TV is mounted. Upright TVs get the picture turned by Thekr itself. */
+  orientation: Orientation;
 }
 
+export type Orientation = 'landscape' | 'portrait-right' | 'portrait-left';
+export const ORIENTATIONS: readonly Orientation[] = ['landscape', 'portrait-right', 'portrait-left'];
+
 /** أ current side panel, ب text first, ج prayer table first, د big clock. */
-export type LayoutId = 'a' | 'b' | 'c' | 'd';
-export const LAYOUTS: readonly LayoutId[] = ['a', 'b', 'c', 'd'];
-export const LAYOUT_NAMES_AR: Record<LayoutId, string> = { a: 'أ · اللوحة الجانبية', b: 'ب · النص أولًا', c: 'ج · جدول الصلوات أولًا', d: 'د · الساعة الكبيرة' };
+export type LayoutId = 'a' | 'b' | 'c' | 'd' | 'h' | 'v1';
+export const LAYOUTS: readonly LayoutId[] = ['a', 'b', 'c', 'd', 'h', 'v1'];
+/** Layouts drawn for a TV mounted upright. */
+export const PORTRAIT_LAYOUTS: readonly LayoutId[] = ['v1'];
+export const LAYOUT_NAMES_AR: Record<LayoutId, string> = { a: 'أ · اللوحة الجانبية', b: 'ب · النص أولًا', c: 'ج · جدول الصلوات أولًا', d: 'د · الساعة الكبيرة', h: 'ح · النصوص بملء الشاشة', v1: 'عمودي ١ · الساعة ثم النص ثم الجدول' };
 
 export type TextFont = 'amiri' | 'naskh' | 'scheherazade' | 'plex';
 export const TEXT_FONTS: readonly TextFont[] = ['amiri', 'naskh', 'scheherazade', 'plex'];
@@ -192,7 +199,7 @@ export function defaultConfig(): ThekrConfig {
     display: {
       theme: 'auto', dayTheme: 'jidar', nightTheme: 'sajjad',
       numerals: 'arabic', clock24: false, showSeconds: true, showLastThird: true,
-      rotateSeconds: 20, weather: { enabled: true }, look: defaultLook(), layout: { day: 'a', night: 'a' },
+      rotateSeconds: 20, weather: { enabled: true }, look: defaultLook(), layout: { day: 'a', night: 'a' }, orientation: 'landscape',
       sound: { alertOn: true, alertVolume: 50, iqamaOn: true, iqamaVolume: 60, triggers: { adhan: true, urgent: true, announcement: false, iqamaSoon: false } },
     },
     announcements: [],
@@ -302,6 +309,7 @@ export function validateDisplay(d: DisplayConfig): ValidationError[] {
   if (!(Number.isInteger(d.rotateSeconds) && d.rotateSeconds >= 5 && d.rotateSeconds <= 300)) e.push({ path: 'rotateSeconds', message: 'من ٥ إلى ٣٠٠ ثانية' });
   validateLook(d.look).forEach((x) => e.push({ path: 'look.' + x.path, message: x.message }));
   if (!d.layout || !LAYOUTS.includes(d.layout.day) || !LAYOUTS.includes(d.layout.night)) e.push({ path: 'layout', message: 'التخطيط غير معروف' });
+  if (!ORIENTATIONS.includes(d.orientation)) e.push({ path: 'orientation', message: 'اتجاه الشاشة غير معروف' });
   if (!d.weather || !isBool(d.weather.enabled)) e.push({ path: 'weather.enabled', message: 'قيمة غير صحيحة' });
   const sd = d.sound;
   const vol = (v: unknown) => typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= 100;
@@ -633,7 +641,11 @@ export function devModeStatus(renewedAt: number | null, now: number): DevModeSta
 /** Which home layout to use right now (same day/night rule as the theme). */
 export function layoutFor(display: DisplayConfig, today: DaySchedule, now: number): LayoutId {
   const l = display.layout || { day: 'a', night: 'a' };
-  return now >= today.sunrise && now < today.prayers.maghrib.adhan ? l.day : l.night;
+  const pick = now >= today.sunrise && now < today.prayers.maghrib.adhan ? l.day : l.night;
+  // A layout drawn for the other orientation falls back to the first one that fits.
+  const upright = !!display.orientation && display.orientation !== 'landscape';
+  if (upright !== PORTRAIT_LAYOUTS.includes(pick)) return upright ? PORTRAIT_LAYOUTS[0]! : 'a';
+  return pick;
 }
 
 /** Which theme to paint right now. */

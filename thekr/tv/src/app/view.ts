@@ -23,6 +23,7 @@ export interface ViewInput {
 export interface Frame {
   theme: ThemeId;
   layout: string;
+  orientation: string;
   prayerScreen: boolean;
   /** Changes only when the centre card's content changes (avoids flicker). */
   mainKey: string;
@@ -479,6 +480,7 @@ export function buildFrame(inp: ViewInput): Frame {
   return {
     theme: themeFor(c.display, st.today, inp.now),
     layout: layoutFor(c.display, st.today, inp.now),
+    orientation: c.display.orientation || 'landscape',
     prayerScreen: st.mode === 'prayer',
     mainKey: main.key,
     mainHtml: main.html,

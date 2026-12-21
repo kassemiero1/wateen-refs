@@ -211,3 +211,18 @@ test('layouts by day and night; mosque logo upload, limits and backup', async ()
   assert.ok(r3.ok); assert.equal((r3 as any).config.logo, png);
   assert.equal((m.applyOp(c, { op: 'logo', logo: null }, 1) as any).config.logo, null);
 });
+
+test('upright TV: orientation checked, layouts fall back to ones that fit', async () => {
+  const m = await import('../src/config.js');
+  const { buildDaySchedule } = await import('../src/schedule.js');
+  const { ymdToEpochDay } = await import('../src/time.js');
+  let c = m.defaultConfig();
+  assert.equal(c.display.orientation, 'landscape');
+  assert.equal(m.applyOp(c, { op: 'display', display: { ...c.display, orientation: 'sideways' as any } }, 1).ok, false);
+  const r = m.applyOp(c, { op: 'display', display: { ...c.display, orientation: 'portrait-right', layout: { day: 'c', night: 'v1' } } }, 1);
+  assert.ok(r.ok); c = (r as any).config;
+  const day = buildDaySchedule(c.settings, ymdToEpochDay(2026, 12, 20), c.overrides);
+  assert.equal(m.layoutFor(c.display, day, day.prayers.dhuhr.adhan), 'v1');
+  assert.equal(m.layoutFor({ ...c.display, orientation: 'landscape' }, day, day.prayers.isha.adhan), 'a');
+  assert.equal(m.layoutFor({ ...c.display, orientation: 'landscape', layout: { day: 'h', night: 'h' } }, day, day.prayers.isha.adhan), 'h');
+});

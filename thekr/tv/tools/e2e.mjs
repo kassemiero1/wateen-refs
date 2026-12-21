@@ -124,6 +124,16 @@ try {
   const lBack = await tv.evaluate(() => document.getElementById('screen').className);
   check(/layout-a/.test(lBack), 'cancel puts the layout back (' + lBack + ')');
 
+  // Upright TV: the picture turns and an upright layout is used, live.
+  await p.selectOption('#lk_orient', 'portrait-right');
+  await tv.waitForTimeout(900);
+  const up = await tv.evaluate(() => ({ st: document.getElementById('stage').className, sc: document.getElementById('screen').className }));
+  check(/portrait/.test(up.st) && /layout-v1/.test(up.sc), 'upright TV preview turns the screen (' + up.sc + ')');
+  await p.click('[data-a=cancelLook]');
+  await tv.waitForTimeout(700);
+  const flat = await tv.evaluate(() => document.getElementById('stage').className);
+  check(!/portrait/.test(flat), 'cancel turns it back');
+
   // Logo: upload from the phone, resized there, shown on the TV.
   await p.setInputFiles('#logoFile', path.join(root, 'test/fixtures/sample-logo.png'));
   await tv.waitForTimeout(1200);

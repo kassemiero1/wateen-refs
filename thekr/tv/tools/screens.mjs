@@ -59,6 +59,24 @@ const shots = [
   ['logo-layout-b', R(2026, 12, 16, 20, 10), { logo: 'beside', layout: 'b' }],
   ['logo-layout-c', R(2026, 12, 16, 12, 30), { logo: 'beside', layout: 'c' }],
   ['logo-layout-d', R(2026, 12, 16, 20, 10), { logo: 'replace', layout: 'd' }],
+  ['h-night', R(2026, 12, 16, 20, 10), { layout: 'h' }],
+  ['h-day', R(2026, 12, 16, 12, 30), { layout: 'h', sample: true }],
+  ['h-iqama', R(2026, 12, 16, 14, 55, 12), { layout: 'h' }],
+  ['h-adhkar', R(2026, 12, 16, 15, 21), { layout: 'h' }],
+  ['h-split', R(2026, 12, 16, 12, 30), { layout: 'h', split: true, pick: 'يليه' }],
+  ['h-split-expl', R(2026, 12, 16, 12, 30), { layout: 'h', split: true, pick: 'التفسير ·' }],
+  ['h-devmode', R(2026, 12, 16, 12, 30), { layout: 'h', devMode: R(2026, 11, 8, 12, 0) }],
+  ['h-logo', R(2026, 12, 16, 20, 10), { layout: 'h', logo: 'beside' }],
+  ['v1-night', R(2026, 12, 16, 20, 10), { layout: 'v1', orient: 'portrait-right' }],
+  ['v1-day', R(2026, 12, 16, 12, 30), { layout: 'v1', orient: 'portrait-right', sample: true }],
+  ['v1-left', R(2026, 12, 16, 12, 30), { layout: 'v1', orient: 'portrait-left' }],
+  ['v1-iqama', R(2026, 12, 16, 14, 55, 12), { layout: 'v1', orient: 'portrait-right' }],
+  ['v1-adhkar', R(2026, 12, 16, 15, 21), { layout: 'v1', orient: 'portrait-right' }],
+  ['v1-prayer', R(2026, 12, 16, 15, 12), { layout: 'v1', orient: 'portrait-right' }],
+  ['v1-friday', R(2026, 12, 18, 11, 58), { layout: 'v1', orient: 'portrait-right' }],
+  ['v1-split', R(2026, 12, 16, 12, 30), { layout: 'v1', orient: 'portrait-right', split: true, pick: 'يليه' }],
+  ['v1-overlay', R(2026, 12, 16, 12, 30), { layout: 'v1', orient: 'portrait-right', overlay: '1' }],
+  ['v1-logo', R(2026, 12, 16, 20, 10), { layout: 'v1', orient: 'portrait-right', logo: 'beside' }],
 ];
 const LOGO = 'data:image/png;base64,' + fs.readFileSync(path.join(root, 'test/fixtures/sample-logo.png')).toString('base64');
 const only = process.argv[2];
@@ -83,6 +101,7 @@ for (const [name, at, o] of shots) {
     }
     if (o.look) c.display.look = o.look;
     if (o.layout) c.display.layout = { day: o.layout, night: o.layout };
+    if (o.orient) c.display.orientation = o.orient;
     if (o.logo) { c.logo = o.logoData; c.display.look = { ...(c.display.look || {}), logoPlacement: o.logo, logoScale: o.logoScale || 100 }; }
     if (o.split) {
       c.contentPrefs = { auto: false, categoriesOff: ['quran','tafsir','hadith','nawawi40','tawhid','athar','fatawa','adhkar','month','sunnah','night','prayer'], morningMinutesAfterSunrise: 120, suhoorMinutes: 60, rotation: 'continuous', perPeriod: 6, tafsir: 'mukhtasar', hadithExplanations: true };

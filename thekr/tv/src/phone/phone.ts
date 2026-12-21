@@ -3,7 +3,7 @@
 // again by the TV before it reaches the screen.
 
 import {
-  allContent, backupConfig, defaultLook, iqamaDelay, TEXT_FONTS, TEXT_FONT_NAMES_AR, LAYOUTS, LAYOUT_NAMES_AR, buildDaySchedule, CATEGORY_NAMES_AR, OCCASION_NAMES_AR, OCCASIONS, CONTENT_CATEGORIES, TAFSIR_CHOICES, TAFSIR_NAMES_AR, computeState, HIJRI_MONTHS_AR, devModeStatus, isoDate, localEpochDay, PRAYER_IDS, PRAYER_NAMES_AR,
+  allContent, backupConfig, defaultLook, iqamaDelay, TEXT_FONTS, TEXT_FONT_NAMES_AR, LAYOUTS, LAYOUT_NAMES_AR, PORTRAIT_LAYOUTS, buildDaySchedule, CATEGORY_NAMES_AR, OCCASION_NAMES_AR, OCCASIONS, CONTENT_CATEGORIES, TAFSIR_CHOICES, TAFSIR_NAMES_AR, computeState, HIJRI_MONTHS_AR, devModeStatus, isoDate, localEpochDay, PRAYER_IDS, PRAYER_NAMES_AR,
   THEME_IDS, THEME_NAMES_AR, validateSettings,
   type Announcement, type ConfigOp, type Lesson, type ContentCategory, type ContentItem, type TextFont, type ContentKind, type Occasion, type DisplayConfig, type PrayerId, type LayoutId, type LookConfig,
   type Settings, type ThekrConfig,
@@ -565,13 +565,19 @@ function tabMore() {
     '<label class="chk"><input id="d_wx" type="checkbox"' + (d.weather.enabled ? ' checked' : '') + '>الطقس (يحتاج إنترنت، يختفي دونه)</label>' +
     '<button class="btn primary" data-a="saveDisplay">حفظ</button></div></section>';
   const lk = d.look;
-  const layoutOpts = (sel: string) => LAYOUTS.map((l) => '<option value="' + l + '"' + (sel === l ? ' selected' : '') + '>' + LAYOUT_NAMES_AR[l] + '</option>').join('');
+  const opt = (l: LayoutId, sel: string) => '<option value="' + l + '"' + (sel === l ? ' selected' : '') + '>' + LAYOUT_NAMES_AR[l] + '</option>';
+  const layoutOpts = (sel: string) => '<optgroup label="شاشة أفقية">' + LAYOUTS.filter((l) => !PORTRAIT_LAYOUTS.includes(l)).map((l) => opt(l, sel)).join('') + '</optgroup>' +
+    '<optgroup label="شاشة عمودية">' + PORTRAIT_LAYOUTS.map((l) => opt(l, sel)).join('') + '</optgroup>';
+  const ori = d.orientation || 'landscape';
   const slider = (id: string, label: string, v: number) => '<label class="f">' + label + ' <span class="h" id="' + id + '_v">' + digits(v, n) + '٪</span><input id="' + id + '" type="range" min="70" max="150" step="5" value="' + v + '" data-pct="' + id + '_v"></label>';
   h += '<section class="s"><h3>شكل العرض</h3><div class="card">' +
     '<label class="f">مدة كل نص (ثوانٍ)<input id="d_rot" type="number" min="5" max="300" value="' + d.rotateSeconds + '"></label>' +
     '<label class="chk"><input id="lk_auto" type="checkbox"' + (lk.autoDuration ? ' checked' : '') + '>حسب طول النص (النص الطويل يبقى أطول)</label>' +
     '<div class="two"><label class="f">مدة الإعلان (ثوانٍ)<input id="lk_ann" type="number" min="5" max="300" value="' + lk.announcementSeconds + '"></label>' +
     '<label class="f">مدة كل ذكر بعد الصلاة (ثوانٍ)<input id="lk_adh" type="number" min="5" max="120" value="' + lk.adhkarSeconds + '"></label></div>' +
+    '<label class="f">اتجاه التلفاز<select id="lk_orient">' +
+    [['landscape', 'أفقي (عادي)'], ['portrait-right', 'عمودي: أعلى التلفاز إلى اليمين'], ['portrait-left', 'عمودي: أعلى التلفاز إلى اليسار']].map((o) => '<option value="' + o[0] + '"' + (ori === o[0] ? ' selected' : '') + '>' + o[1] + '</option>').join('') + '</select></label>' +
+    '<p class="help">إذا ظهرت الشاشة مقلوبة فاختر الاتجاه الآخر. في الشاشة العمودية تُستخدم تخطيطات «شاشة عمودية».</p>' +
     '<p class="help">تخطيط الشاشة الرئيسية</p>' +
     '<div class="two"><label class="f">نهارًا<select id="lk_lday">' + layoutOpts(d.layout.day) + '</select></label><label class="f">ليلًا<select id="lk_lnight">' + layoutOpts(d.layout.night) + '</select></label></div>' +
     '<p class="help">خط النصوص الشرعية</p>' + TEXT_FONTS.map((f) => '<label class="chk fontpick"><input type="radio" name="lk_font" value="' + f + '"' + (lk.textFont === f ? ' checked' : '') + '><span class="fs fs-' + f + '">' + TEXT_FONT_NAMES_AR[f] + ': قُلْ هُوَ اللَّهُ أَحَدٌ</span></label>').join('') +
@@ -750,7 +756,8 @@ function lookForm(): DisplayConfig {
   const look = { textFont: (pick ? pick.value : 'amiri') as TextFont, textScale: intVal('lk_ts'), explanationScale: intVal('lk_es'), clockScale: intVal('lk_cs'), tilesScale: intVal('lk_tls'), nameScale: intVal('lk_ns'), autoDuration: checked('lk_auto'), announcementSeconds: intVal('lk_ann'), adhkarSeconds: intVal('lk_adh'),
     logoPlacement: (val('lk_logo') || c.display.look.logoPlacement) as LookConfig['logoPlacement'], logoScale: intVal('lk_ls') || c.display.look.logoScale };
   const layout = { day: (val('lk_lday') || c.display.layout.day) as LayoutId, night: (val('lk_lnight') || c.display.layout.night) as LayoutId };
-  return { ...c.display, rotateSeconds: intVal('d_rot') || c.display.rotateSeconds, look, layout };
+  const orientation = (val('lk_orient') || c.display.orientation || 'landscape') as DisplayConfig['orientation'];
+  return { ...c.display, rotateSeconds: intVal('d_rot') || c.display.rotateSeconds, look, layout, orientation };
 }
 let previewTimer: ReturnType<typeof setTimeout> | null = null;
 async function sendPreview(d: DisplayConfig | null) {
@@ -899,7 +906,7 @@ async function action(a: string, el: HTMLElement) {
       await op({ op: 'mosque', mosque: { name: val('m_name'), subtitle: val('m_sub'), notice: val('m_notice'), khutbahTitle: val('m_kt'), khatib: val('m_kb') } });
       return;
     case 'saveDisplay': {
-      const d: DisplayConfig = { theme: val('d_theme') as DisplayConfig['theme'], dayTheme: val('d_day') as DisplayConfig['dayTheme'], nightTheme: val('d_night') as DisplayConfig['nightTheme'], numerals: val('d_num') as DisplayConfig['numerals'], clock24: checked('d_24'), showSeconds: checked('d_sec'), showLastThird: checked('d_lt'), rotateSeconds: intVal('d_rot'), weather: { enabled: checked('d_wx') }, sound: c.display.sound, look: c.display.look, layout: c.display.layout };
+      const d: DisplayConfig = { theme: val('d_theme') as DisplayConfig['theme'], dayTheme: val('d_day') as DisplayConfig['dayTheme'], nightTheme: val('d_night') as DisplayConfig['nightTheme'], numerals: val('d_num') as DisplayConfig['numerals'], clock24: checked('d_24'), showSeconds: checked('d_sec'), showLastThird: checked('d_lt'), rotateSeconds: intVal('d_rot'), weather: { enabled: checked('d_wx') }, sound: c.display.sound, look: c.display.look, layout: c.display.layout, orientation: c.display.orientation };
       await op({ op: 'display', display: d });
       return;
     }

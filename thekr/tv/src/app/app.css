@@ -252,3 +252,54 @@ main { flex: 1; min-width: 0; background: var(--panel); border: 1px solid var(--
 .layout-d .iqama-count, .layout-d .big-count { font-size: 140px; }
 #screen.layout-d.tight .hijri { font-size: 24px; }
 #screen.layout-d.tight .greg-line { display: none; }
+
+/* ---- TV mounted upright: the stage is 1080×1920 and turned in fit(). ---- */
+#stage.portrait, #stage.portrait #screen { width: 1080px; height: 1920px; }
+#stage.portrait .rosette { right: -380px; top: -260px; }
+
+/* عمودي ١: clock, then the text, then the prayer table. */
+#screen.layout-v1 { display: grid; padding: 44px 44px 40px; gap: 20px; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto auto auto minmax(0, 1fr) auto;
+  grid-template-areas: "name" "clock" "next" "note" "main" "tiles"; }
+.layout-v1 .body, .layout-v1 aside { display: contents; }
+.layout-v1 .mosque { grid-area: name; } .layout-v1 .clock-box { grid-area: clock; } .layout-v1 .next-card { grid-area: next; }
+.layout-v1 .side-note { grid-area: note; } .layout-v1 main { grid-area: main; min-height: 0; padding: 32px 36px 24px; }
+.layout-v1 .tiles { grid-area: tiles; } .layout-v1 .band { display: none; }
+.layout-v1 .side-note:empty { display: none; }
+.layout-v1 .clock-box { border: 0; padding: 0; }
+.layout-v1 .clock .hm { font-size: 190px; line-height: 1.05; }
+.layout-v1 .next-card { justify-content: center; gap: 40px; }
+.layout-v1 .tiles, .layout-v1 .tiles.six { grid-template-columns: 1fr; gap: 4px; background: var(--panel); border: 1px solid var(--line); border-radius: 26px; padding: 14px; }
+.layout-v1 .tile { display: grid; grid-template-columns: 1fr 1.1fr 1fr; align-items: center; padding: 6px 24px; text-align: start; }
+.layout-v1 .tile-name { font-size: 38px; }
+.layout-v1 .tile-time { justify-content: center; }
+.layout-v1 .tile-time .num { font-size: 54px; }
+.layout-v1 .tile-sub { font-size: 22px; text-align: end; }
+.layout-v1 .iqama-count { font-size: 240px; }
+.layout-v1 .big-count { font-size: 180px; }
+.layout-v1 .grid4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+/* ح · النصوص بملء الشاشة: the ayah or hadith fills the screen; one thin line below. */
+#screen.layout-h { display: grid; padding: 30px 48px 0; gap: 16px 40px; grid-template-columns: max-content minmax(0, 1fr) max-content; grid-template-rows: minmax(0, 1fr) auto auto;
+  grid-template-areas: "main main main" "note note note" "name next clock"; }
+#screen.layout-h::after { content: ''; grid-row: 3; grid-column: 1 / -1; margin: 0 -48px; background: rgba(0, 0, 0, .18); }
+.layout-h .body, .layout-h aside { display: contents; }
+.layout-h .band, .layout-h .tiles, .layout-h .hijri, .layout-h .greg-line, .layout-h .mosque-sub { display: none; }
+.layout-h main { grid-area: main; min-height: 0; background: none; border: 0; padding: 10px 40px 0; }
+.layout-h .side-note { grid-area: note; } .layout-h .side-note:empty { display: none; }
+.layout-h .note { flex-direction: row; align-items: baseline; gap: 18px; padding: 10px 24px; }
+.layout-h .mosque, .layout-h .next-card, .layout-h .clock-box { position: relative; z-index: 1; align-self: center; padding: 14px 0; }
+.layout-h .mosque { grid-area: name; flex-direction: row; gap: 16px; }
+.layout-h .mosque-name { font-size: 32px; white-space: nowrap; }
+.layout-h .mosque-logo { height: calc(56px * var(--ls, 1)); }
+.layout-h .next-card { grid-area: next; justify-self: center; width: auto; background: none; border: 0; gap: 26px; }
+.layout-h .next-a, .layout-h .next-b { flex-direction: row; align-items: baseline; gap: 14px; }
+.layout-h .next-name { font-size: 36px; }
+.layout-h .next-count { font-size: 40px; }
+.layout-h .clock-box { grid-area: clock; border: 0; }
+.layout-h .clock .hm { font-size: 72px; }
+.layout-h .clock .sec { font-size: 28px; }
+.layout-h .approved-text { font-size: 76px; max-width: 1600px; }
+.layout-h .approved-text.sz-m { font-size: 62px; }
+.layout-h .approved-text.sz-s { font-size: 50px; }
+.layout-h .approved-text.sz-xs { font-size: 42px; }
+.layout-h .fawaid-t.big { font-size: 50px; max-width: 1600px; }
