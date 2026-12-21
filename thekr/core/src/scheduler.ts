@@ -8,10 +8,11 @@
 
 import {
   OCCASIONS, POST_PRAYER_OCCASIONS, displayableContent,
-  type ContentCategory, type ContentItem, type Occasion,
+  type ContentCategory, type ContentItem, type ContentSeries, type Occasion,
 } from './content.js';
+import { SERIES } from './library.js';
 import { buildDaySchedule, type DaySchedule } from './schedule.js';
-import type { PrayerId, Settings } from './settings.js';
+import { PRAYER_IDS, PRAYER_NAMES_AR, type PrayerId, type Settings } from './settings.js';
 import { weekday } from './time.js';
 
 export interface SchedulePrefs {
@@ -101,11 +102,74 @@ export interface PickContext {
   now: number;
 }
 
+const ARABIC_DIGITS = '٠١٢٣٤٥٦٧٨٩';
+function ar(n: number): string { return String(n).replace(/[0-9]/g, (d) => ARABIC_DIGITS[+d]!); }
+
+/**
+ * Series turns for now: a story series becomes one item whose `parts` are shown in order;
+ * a daily series shows one part a day. Hidden parts are skipped; a series with no shown part
+ * is left out. Months and occasions of the series apply to the whole turn.
+ */
+export function seriesItems(all: readonly ContentItem[], series: readonly ContentSeries[], ctx: { hijriMonth: number; todayIso: string; epochDay: number }): ContentItem[] {
+  const byId = new Map(all.map((i) => [i.id, i] as const));
+  const out: ContentItem[] = [];
+  for (const s of series) {
+    if (s.months && s.months.length && !s.months.includes(ctx.hijriMonth)) continue;
+    const parts = displayableContent(s.parts.map((id) => byId.get(id)).filter((x): x is ContentItem => !!x), undefined, { hijriMonth: ctx.hijriMonth, today: ctx.todayIso });
+    if (!parts.length) continue;
+    const extra: Partial<ContentItem> = { category: s.category, seriesId: s.id };
+    if (s.occasions && s.occasions.length) extra.occasions = s.occasions.slice();
+    if (s.daily) {
+      const k = ((ctx.epochDay % parts.length) + parts.length) % parts.length;
+      const p = parts[k]!;
+      out.push({ ...p, ...extra, id: 'series:' + s.id + ':' + p.id, title: s.title + ' (الجزء ' + ar(k + 1) + ' من ' + ar(parts.length) + ')', seriesOnly: false });
+    } else if (parts.length === 1) {
+      out.push({ ...parts[0]!, ...extra, id: 'series:' + s.id, title: s.title, seriesOnly: false });
+    } else {
+      const first = parts[0]!;
+      out.push({ ...first, ...extra, id: 'series:' + s.id, title: s.title, seriesOnly: false, parts });
+    }
+  }
+  return out;
+}
+
+/**
+ * Question and answer: each prayer of the day gets a question (in turn through the list).
+ * Its question shows while people wait for that prayer; its answer, the text itself, shows
+ * after the prayer's iqama until the next prayer's iqama.
+ */
+export function qaItems(items: readonly ContentItem[], settings: Settings, today: DaySchedule, now: number): ContentItem[] {
+  const qs = items.filter((i) => i.question);
+  if (!qs.length) return [];
+  const slots: { day: number; p: PrayerId; iqama: number; n: number }[] = [];
+  for (const d of [buildDaySchedule(settings, today.epochDay - 1), today, buildDaySchedule(settings, today.epochDay + 1)]) {
+    PRAYER_IDS.forEach((p, k) => slots.push({ day: d.epochDay, p, iqama: d.prayers[p].iqama, n: d.epochDay * PRAYER_IDS.length + k }));
+  }
+  slots.sort((a, b) => a.iqama - b.iqama);
+  const nextI = slots.findIndex((x) => x.iqama > now);
+  if (nextI <= 0) return [];
+  const next = slots[nextI]!, prev = slots[nextI - 1]!;
+  const at = (n: number) => qs[((n % qs.length) + qs.length) % qs.length]!;
+  const prevName = (x: typeof prev) => PRAYER_NAMES_AR[x.p];
+  const q = at(next.n), a = at(prev.n);
+  const out: ContentItem[] = [
+    { id: 'qa-q:' + q.id + ':' + next.n, kind: 'reminder', category: 'qa', status: 'active', origin: q.origin, title: 'سؤال قبل صلاة ' + prevName(next), text: q.question!, source: 'الجواب بعد صلاة ' + prevName(next) + ' إن شاء الله' },
+  ];
+  if (a.id !== q.id) out.push({ ...a, id: 'qa-a:' + a.id + ':' + prev.n, title: 'جواب سؤال: ' + a.question, question: undefined });
+  return out;
+}
+
 /** Texts eligible for the normal centre panel right now, grouped. */
-export function contentGroups(all: readonly ContentItem[], ctx: PickContext): Group[] {
+export function contentGroups(all: readonly ContentItem[], ctx: PickContext, series: readonly ContentSeries[] = SERIES): Group[] {
   const { prefs } = ctx;
   const off = new Set(prefs.categoriesOff);
+  const shown = displayableContent(all, undefined, { hijriMonth: ctx.hijri.month, today: ctx.todayIso });
+  const virtual = seriesItems(all, series, { hijriMonth: ctx.hijri.month, todayIso: ctx.todayIso, epochDay: ctx.today.epochDay })
+    .concat(qaItems(shown.filter((i) => i.question && !(i.category && off.has(i.category))), ctx.settings, ctx.today, ctx.now));
   const base = displayableContent(all, undefined, { hijriMonth: ctx.hijri.month, today: ctx.todayIso })
+    // Series parts show inside their series; questions show through qaItems.
+    .filter((i) => !i.seriesOnly && !i.question)
+    .concat(virtual)
     .filter((i) => i.kind !== 'postPrayerAdhkar')
     .filter((i) => !(i.category && off.has(i.category)))
     // Post-prayer adhkar belong only to the adhkar screen.

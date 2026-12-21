@@ -150,3 +150,36 @@ test('tafsir choice: auto picks the shortest, a named book shows only that book'
   assert.deepEqual(linkedTafsir(all, ayah, { ...P, tafsir: 'mukhtasar' }), []);
   assert.deepEqual(linkedTafsir(all, ayah, { ...P, tafsir: 'none' }), []);
 });
+
+test('series: story parts show as one turn in order; daily series show one part a day; parts never alone', () => {
+  const items = [it('a1', { seriesOnly: true, category: 'origins' }), it('a2', { seriesOnly: true, category: 'origins' }), it('a3', { category: 'hadith' }),
+    it('d1', { seriesOnly: true, category: 'series' }), it('d2', { seriesOnly: true, category: 'series' }), it('d3', { seriesOnly: true, category: 'series' })];
+  const series = [{ id: 'st', title: 'Story', category: 'origins' as const, parts: ['a1', 'a2', 'a3'] }, { id: 'dl', title: 'Daily', category: 'series' as const, parts: ['d1', 'd2', 'd3'], daily: true }];
+  const c = ctx(R(2026, 12, 16, 10, 0));
+  const flat = contentGroups(items, c, series).flatMap((g) => g.items);
+  assert.ok(!flat.some((x) => x.id === 'a1' || x.id === 'd1' || x.id === 'd2' || x.id === 'd3'));
+  const st = flat.find((x) => x.id === 'series:st')!;
+  assert.deepEqual(st.parts!.map((p) => p.id), ['a1', 'a2', 'a3']);
+  assert.ok(flat.some((x) => x.id === 'a3'), 'a part that is not series-only still shows on its own');
+  const daily = flat.filter((x) => x.seriesId === 'dl');
+  assert.equal(daily.length, 1);
+  const next = contentGroups(items, ctx(R(2026, 12, 17, 10, 0)), series).flatMap((g) => g.items).find((x) => x.seriesId === 'dl')!;
+  assert.notEqual(next.id, daily[0]!.id, 'the next day shows the next part');
+  // Hidden part is skipped.
+  const hid = items.map((x) => x.id === 'a2' ? { ...x, status: 'hidden' as const } : x);
+  assert.deepEqual(contentGroups(hid, c, series).flatMap((g) => g.items).find((x) => x.id === 'series:st')!.parts!.map((p) => p.id), ['a1', 'a3']);
+  // Months on a series.
+  assert.ok(!contentGroups(items, c, [{ ...series[0]!, months: [9] }]).flatMap((g) => g.items).some((x) => x.id === 'series:st'));
+});
+
+test('question and answer: question before the next prayer, answer after the prayer that passed', () => {
+  const items = [it('q1', { category: 'qa', question: 'Q1?' }), it('q2', { category: 'qa', question: 'Q2?' }), it('q3', { category: 'qa', question: 'Q3?' })];
+  const at = (now: number) => contentGroups(items, ctx(now), []).flatMap((g) => g.items);
+  const before = at(R(2026, 12, 16, 12, 0)); // waiting for Dhuhr
+  const q = before.find((x) => x.id.startsWith('qa-q:'))!;
+  assert.ok(q.title!.includes('الظهر') && q.source.includes('الظهر'));
+  assert.ok(!before.some((x) => x.question), 'the answer text itself never shows with its question mark');
+  const after = at(R(2026, 12, 16, 13, 0)); // after Dhuhr iqama
+  const ans = after.find((x) => x.id.startsWith('qa-a:'))!;
+  assert.equal('Q' + ans.id.split(':')[1]!.slice(1) + '?', q.text, 'the answer after Dhuhr belongs to the question shown before it');
+});

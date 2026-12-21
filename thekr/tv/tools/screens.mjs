@@ -110,6 +110,15 @@ const shots = [
   ['v1-split', R(2026, 12, 16, 12, 30), { layout: 'v1', orient: 'portrait-right', split: true, pick: 'يليه' }],
   ['v1-overlay', R(2026, 12, 16, 12, 30), { layout: 'v1', orient: 'portrait-right', overlay: '1' }],
   ['v1-logo', R(2026, 12, 16, 20, 10), { layout: 'v1', orient: 'portrait-right', logo: 'beside' }],
+  ['new-taraweeh-1', R(2027, 2, 15, 13, 0), { cats: ['origins'], pick: '١ من ٤' }],
+  ['new-taraweeh-2', R(2027, 2, 15, 13, 0), { cats: ['origins'], pick: '٢ من ٤' }],
+  ['new-adhan', R(2026, 12, 16, 12, 30), { cats: ['origins'], pick: 'كيف بدأ الأذان (٢' }],
+  ['new-yusuf', R(2026, 12, 16, 12, 30), { cats: ['prophets'], pick: 'قصة يوسف' }],
+  ['new-qa-question', R(2026, 12, 16, 10, 30), { cats: ['qa'], pick: 'سؤال قبل' }],
+  ['new-qa-answer', R(2026, 12, 16, 13, 0), { cats: ['qa'], pick: 'جواب سؤال' }],
+  ['new-daily', R(2026, 12, 16, 12, 30), { cats: ['series'], pick: 'الجزء' }],
+  ['new-mistakes', R(2026, 12, 16, 12, 30), { cats: ['mistakes'] }],
+  ['new-kids', R(2026, 12, 16, 20, 10), { cats: ['kids'] }],
 ];
 const LOGO = 'data:image/png;base64,' + fs.readFileSync(path.join(root, 'test/fixtures/sample-logo.png')).toString('base64');
 const only = process.argv[2];
@@ -141,8 +150,8 @@ for (const [name, at, o] of shots) {
       c.content = [{ id: 'sp1', kind: 'ayah', category: 'reminder', text: '[نص تجريبي طويل للاختبار فقط] '.repeat(9), source: '[المصدر]', status: 'active', explanation: '[شرح تجريبي طويل للاختبار فقط] '.repeat(14), explanationSource: '[مصدر الشرح]' }];
     }
     if (o.cats) {
-      const all = ['quran','tafsir','hadith','nawawi40','tawhid','athar','fatawa','adhkar','month','sunnah','night','prayer','reminder','adab','days'];
-      c.contentPrefs = { auto: false, categoriesOff: all.filter((k) => !o.cats.includes(k)), morningMinutesAfterSunrise: 120, suhoorMinutes: 60, rotation: 'continuous', perPeriod: 60, tafsir: 'mukhtasar', hadithExplanations: true };
+      const all = ['quran','tafsir','hadith','nawawi40','tawhid','athar','fatawa','adhkar','month','sunnah','night','prayer','reminder','adab','days','origins','mistakes','masjid','virtues','names','prophets','shamail','sahaba','qa','series','kids'];
+      c.contentPrefs = { auto: false, categoriesOff: all.filter((k) => !o.cats.includes(k)), morningMinutesAfterSunrise: 120, suhoorMinutes: 60, rotation: 'continuous', perPeriod: 50, tafsir: 'mukhtasar', hadithExplanations: true };
     }
     if (o.tarawih) c.tarawih = { enabled: true, imam: 'الشيخ [اسم الإمام]', nights: Array.from({ length: 30 }, (_, i) => ({ reading: 'الجزء ' + (i + 1), imam: '' })) };
     if (o.lesson) c.lessons = [{ id: 'l1', title: '[عنوان الدرس]', teacher: '[اسم الشيخ]', prayer: 'maghrib', weekdays: [1], dates: [], startDate: '', endDate: '', enabled: true }];

@@ -2,9 +2,9 @@
 // ContentItems. Anything that is not verified, or lacks text or a reference, is
 // rejected with a reason; nothing is guessed or filled in.
 
-import { CONTENT_CATEGORIES, DAY_CARD_IDS, OCCASIONS, type DayCardId, type ContentCategory, type ContentItem, type ContentKind, type Occasion } from './content.js';
+import { CONTENT_CATEGORIES, DAY_CARD_IDS, OCCASIONS, type ContentSeries, type DayCardId, type ContentCategory, type ContentItem, type ContentKind, type Occasion } from './content.js';
 
-export interface ImportResult { items: ContentItem[]; errors: string[]; sources: { id: string; title: string }[] }
+export interface ImportResult { items: ContentItem[]; errors: string[]; sources: { id: string; title: string }[]; series: ContentSeries[] }
 
 const OCC_ALIASES: Record<string, Occasion> = {};
 /** Section names in the research file that map to an app section. */
@@ -14,7 +14,7 @@ export function importLibrary(raw: unknown): ImportResult {
   const errors: string[] = [];
   const items: ContentItem[] = [];
   const r = raw as any;
-  if (!r || r.version !== 1 || !Array.isArray(r.items)) return { items, errors: ['الملف ليس بصيغة الإصدار ١'], sources: [] };
+  if (!r || r.version !== 1 || !Array.isArray(r.items)) return { items, errors: ['الملف ليس بصيغة الإصدار ١'], sources: [], series: [] };
   const sources = Array.isArray(r.sources) ? r.sources.filter((s: any) => s && typeof s.id === 'string').map((s: any) => ({ id: s.id, title: String(s.title_ar || s.id) })) : [];
   const ids = new Set<string>();
   r.items.forEach((x: any, n: number) => {
@@ -64,6 +64,8 @@ export function importLibrary(raw: unknown): ImportResult {
       if (!dc.every((v) => DAY_CARD_IDS.includes(v))) return bad('unknown day_card ' + x.day_card);
       it.dayCards = dc;
     }
+    if (x.series_only === true) it.seriesOnly = true;
+    if (typeof x.question_ar === 'string' && x.question_ar.trim()) it.question = x.question_ar.trim();
     if (x.repeat) it.repeat = x.repeat;
     if (months.length) it.months = months;
     if (occasions.length) it.occasions = occasions;
@@ -76,5 +78,26 @@ export function importLibrary(raw: unknown): ImportResult {
     if (i.forId && !ok.has(i.forId)) { errors.push(i.id + ': for_id ' + i.forId + ' not found'); return false; }
     return true;
   });
-  return { items: kept, errors, sources };
+  const keptIds = new Set(kept.map((i) => i.id));
+  const series: ContentSeries[] = [];
+  for (const x of Array.isArray(r.series) ? r.series : []) {
+    const where = 'series ' + (x && x.id);
+    if (!x || typeof x.id !== 'string' || typeof x.title_ar !== 'string' || !Array.isArray(x.parts) || !x.parts.length) { errors.push(where + ': bad series'); continue; }
+    const category = (CAT_ALIASES[x.category] || x.category) as ContentCategory;
+    if (!CONTENT_CATEGORIES.includes(category)) { errors.push(where + ': unknown category ' + x.category); continue; }
+    const missing = x.parts.filter((p: unknown) => typeof p !== 'string' || !keptIds.has(p));
+    if (missing.length) { errors.push(where + ': parts not found ' + missing.join(',')); continue; }
+    const s: ContentSeries = { id: x.id, title: x.title_ar.trim(), category, parts: x.parts.slice() };
+    if (x.daily === true) s.daily = true;
+    if (Array.isArray(x.hijri_months) && x.hijri_months.length) s.months = x.hijri_months.filter((m: unknown) => Number.isInteger(m) && (m as number) >= 1 && (m as number) <= 12);
+    if (Array.isArray(x.occasion) && x.occasion.length) {
+      if (!x.occasion.every((o: unknown) => OCCASIONS.includes(o as Occasion))) { errors.push(where + ': unknown occasion'); continue; }
+      s.occasions = x.occasion.slice();
+    }
+    series.push(s);
+  }
+  // A part that only belongs to a series it is not in would never show.
+  const inSeries = new Set(series.flatMap((s) => s.parts));
+  for (const i of kept) if (i.seriesOnly && !inSeries.has(i.id)) { errors.push(i.id + ': series_only but in no series'); i.seriesOnly = false; }
+  return { items: kept, errors, sources, series };
 }

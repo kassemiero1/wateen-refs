@@ -309,6 +309,15 @@ function textMs(c: ThekrConfig, it: ContentItem): number {
   return Math.round(Math.max(split ? base * 1.6 : base * 0.6, Math.min(base * 4, base * len / 180)));
 }
 
+/** A series turn: its parts one after another, each with its own time and explanation. */
+function turnParts(c: ThekrConfig, all: ContentItem[], it: ContentItem, hide: { hadithExpl: boolean }): { item: ContentItem; taf: ContentItem[]; full: ContentItem; ms: number }[] {
+  return (it.parts && it.parts.length ? it.parts : [it]).map((p) => {
+    const taf = linkedTafsir(all, p, c.contentPrefs);
+    const full = withExplanation(p, taf, hide);
+    return { item: p, taf, full, ms: textMs(c, full) };
+  });
+}
+
 interface RotPos { kind: 'content' | 'card'; k: number; j: number; ci: number; start: number; dur: number }
 let rotCache: { key: string; t: number; k: number; j: number; ci: number } | null = null;
 
@@ -326,7 +335,7 @@ function rotationAt(inp: ViewInput, st: DisplayState, groups: ReturnType<typeof 
   for (let guard = 0; guard < 200000; guard++) {
     const content = groups.length > 0 && (r.k % 2 === 0 || !cards.length);
     let dur = base;
-    if (content) { const p = pickContent(groups, r.j); if (p) dur = textMs(c, withExplanation(p.item, linkedTafsir(all, p.item, c.contentPrefs), hide)); }
+    if (content) { const p = pickContent(groups, r.j); if (p) dur = turnParts(c, all, p.item, hide).reduce((s, x) => s + x.ms, 0); }
     else if (cards.length) { const cd = cards[r.ci % cards.length]!; if (cd.key.startsWith('ann:')) dur = c.display.look.announcementSeconds * 1000; }
     if (now < r.t + dur) return { kind: content ? 'content' : 'card', k: r.k, j: r.j, ci: r.ci, start: r.t, dur };
     r.t += dur; r.k++;
@@ -397,12 +406,21 @@ function mainFor(inp: ViewInput, st: DisplayState): { key: string; html: string 
   const pos = rotationAt(inp, st, groups, cards);
   if (pos.kind === 'content') {
     const pick = pickContent(groups, pos.j)!;
-    const taf = linkedTafsir(allContent(c), pick.item, c.contentPrefs);
     const hide = { hadithExpl: c.contentPrefs.hadithExplanations };
-    const full = withExplanation(pick.item, taf, hide);
+    // A series shows its parts in order inside the one turn.
+    const parts = turnParts(c, allContent(c), pick.item, hide);
+    let k = 0, start = pos.start;
+    while (k < parts.length - 1 && now >= start + parts[k]!.ms) { start += parts[k]!.ms; k++; }
+    const part = parts[k]!;
     // Split: the text alone for the first part of its time, then its explanation.
-    const phase = !needsSplit(full) ? 'both' : now < pos.start + pos.dur * splitShare(full) ? 'text' : 'expl';
-    return { key: 't:' + pick.item.id + ':' + pick.item.text.length + ':' + pos.k + ':' + phase, html: contentCard(pick.item, cardLabel(pick.item, pick.group), n, '', taf, hide, phase) };
+    const phase = !needsSplit(part.full) ? 'both' : now < start + part.ms * splitShare(part.full) ? 'text' : 'expl';
+    let shown = part.item;
+    let extra = '';
+    if (parts.length > 1) {
+      shown = { ...part.item, title: pick.item.title + ' (' + digits(k + 1, n) + ' من ' + digits(parts.length, n) + ')' };
+      extra = dots(parts.length, k);
+    }
+    return { key: 't:' + pick.item.id + ':' + k + ':' + pick.item.text.length + ':' + pos.k + ':' + phase, html: contentCard(shown, cardLabel(pick.item, pick.group), n, extra, part.taf, hide, phase) };
   }
   const idx = ((pos.ci % cards.length) + cards.length) % cards.length;
   const card = cards[idx]!;

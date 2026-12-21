@@ -14,13 +14,31 @@ export type ContentStatus = 'active' | 'hidden';
 export type ContentKind = 'ayah' | 'hadith' | 'dhikr' | 'postPrayerAdhkar' | 'reminder';
 
 /** Library sections the manager can turn on or off as a whole. */
-export type ContentCategory = 'quran' | 'tafsir' | 'hadith' | 'nawawi40' | 'tawhid' | 'athar' | 'fatawa' | 'adhkar' | 'month' | 'sunnah' | 'night' | 'prayer' | 'reminder' | 'adab' | 'days';
-export const CONTENT_CATEGORIES: readonly ContentCategory[] = ['quran', 'tafsir', 'hadith', 'nawawi40', 'tawhid', 'athar', 'fatawa', 'adhkar', 'month', 'sunnah', 'night', 'prayer', 'reminder', 'adab', 'days'];
+export type ContentCategory = 'quran' | 'tafsir' | 'hadith' | 'nawawi40' | 'tawhid' | 'athar' | 'fatawa' | 'adhkar' | 'month' | 'sunnah' | 'night' | 'prayer' | 'reminder' | 'adab' | 'days'
+  | 'origins' | 'mistakes' | 'masjid' | 'virtues' | 'names' | 'prophets' | 'shamail' | 'sahaba' | 'qa' | 'series' | 'kids';
+export const CONTENT_CATEGORIES: readonly ContentCategory[] = ['quran', 'tafsir', 'hadith', 'nawawi40', 'tawhid', 'athar', 'fatawa', 'adhkar', 'month', 'sunnah', 'night', 'prayer', 'reminder', 'adab', 'days',
+  'origins', 'mistakes', 'masjid', 'virtues', 'names', 'prophets', 'shamail', 'sahaba', 'qa', 'series', 'kids'];
 export const CATEGORY_NAMES_AR: Record<ContentCategory, string> = {
   quran: 'القرآن الكريم', tafsir: 'تفسير السعدي', hadith: 'الحديث', nawawi40: 'الأربعون النووية', tawhid: 'التوحيد',
   athar: 'الآثار', fatawa: 'فتاوى ابن تيمية', adhkar: 'الأذكار', month: 'محتوى الشهر', sunnah: 'السنن المهجورة', night: 'قيام الليل والسحر', prayer: 'فضل الصلاة', reminder: 'تذكير',
   adab: 'الآداب والأخلاق (الجار والوالدان والرحم)', days: 'الأيام الفاضلة',
+  origins: 'قصة وسبب', mistakes: 'أخطاء في الصلاة', masjid: 'آداب المسجد', virtues: 'فضائل السور والآيات', names: 'من أسماء الله الحسنى',
+  prophets: 'قصص الأنبياء من القرآن', shamail: 'من شمائل النبي ﷺ', sahaba: 'من سير الصحابة', qa: 'سؤال وجواب', series: 'سلسلة يومية', kids: 'للصغار',
 };
+
+/**
+ * A story told in several texts, shown in order as one turn (or, when daily, one part per day).
+ * Parts are item ids; a hidden part is skipped.
+ */
+export interface ContentSeries {
+  id: string;
+  title: string;
+  category: ContentCategory;
+  parts: string[];
+  daily?: boolean;
+  months?: number[];
+  occasions?: Occasion[];
+}
 
 /**
  * When a text fits. Windows are computed from the day's prayer times:
@@ -78,6 +96,13 @@ export interface ContentItem {
   /** Gregorian date range YYYY-MM-DD, inclusive. */
   startDate?: string;
   endDate?: string;
+  /** Shown only inside its series (see ContentSeries), never on its own. */
+  seriesOnly?: boolean;
+  /** Question & answer: this question shows before a prayer, the text after it as the answer. */
+  question?: string;
+  /** Set by the scheduler on a series turn: the parts to show in order. */
+  parts?: ContentItem[];
+  seriesId?: string;
 }
 
 export interface ContentContext {
