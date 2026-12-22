@@ -8,6 +8,7 @@ shared engine in `../core` (Umm al-Qura times, Hijri table, screen states, setti
 | `src/app/` | TV screen: side-panel layout (themes جدار / سجّاد / محراب / حجر), all states, OK-button menu, diagnostics, reliability log |
 | `src/service/` | webOS JS service: phone panel server on ports 8730–8739, PIN, validates every change, backup file |
 | `src/phone/` | Phone control panel (any phone browser, no app): اليوم، الإعلانات، المحتوى، الصلاة، المزيد |
+| `src/laptop/` | Laptop copy: TV screen and phone panel in one offline HTML file (`npm run laptop`) |
 | `src/shared/` | Arabic formatting, weather (Open-Meteo, optional) |
 | `release/` | Built `.ipk` ready to install |
 

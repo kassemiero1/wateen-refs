@@ -45,7 +45,7 @@ let tourOptions: DemoOptions = {};
 function runDemo(scenario: DemoScenario, options: DemoOptions = {}) {
   if (scenario === 'tour') { tourQueue = TOUR.slice(); tourOptions = options; nextTourStep(); return; }
   tourQueue = [];
-  demo = startDemo(config, scenario, realNow(), 60, options);
+  demo = startDemo(config, scenario, realNow(), scenario === 'normal' ? 1800 : 60, options);
   prevMode = null; // no sound for the jump itself
   lastFrameKeys = {};
   toast('وضع التجربة: ' + demoLabel(demo));
@@ -466,6 +466,14 @@ function fit() {
     stage.style.top = oy + 'px';
     return;
   }
+  if ((window as any).__thekrLaptop) {
+    // Laptop copy: nobody turns the laptop, so show the upright picture upright.
+    const p = Math.min(W / 1080, H / 1920);
+    stage.style.left = (W - 1080 * p) / 2 + 'px';
+    stage.style.top = (H - 1920 * p) / 2 + 'px';
+    stage.style.transform = 'scale(' + p + ')';
+    return;
+  }
   stage.style.left = '0px';
   stage.style.top = '0px';
   // portrait-right: the TV's top edge is turned to the right, so the picture turns a quarter turn clockwise.
@@ -658,7 +666,7 @@ function boot() {
 }
 
 // Exposed for automated screenshot tests in a desktop browser.
-(window as any).__thekr = { soundLog, runDemo: (s: DemoScenario) => runDemo(s, {}), get demo() { return demo; }, setNowOffset: (ms: number) => { config.system.clockOffsetMs = ms; lastFrameKeys = {}; render(); }, render, get config() { return config; }, set config(c: ThekrConfig) { saveConfig(c); render(); } };
+(window as any).__thekr = { soundLog, unlockAudio, runDemo: (s: DemoScenario) => runDemo(s, {}), get demo() { return demo; }, setNowOffset: (ms: number) => { config.system.clockOffsetMs = ms; lastFrameKeys = {}; render(); }, render, get config() { return config; }, set config(c: ThekrConfig) { saveConfig(c); render(); } };
 void PRAYER_IDS; void publicConfig; void digits; void todayIso;
 
 document.addEventListener('DOMContentLoaded', boot);

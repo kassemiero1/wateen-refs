@@ -6,6 +6,7 @@
   "scripts": {
     "build": "node tools/build.mjs",
     "test": "node tools/build.mjs && node --test test/*.test.cjs",
+    "laptop": "node tools/build.mjs && node tools/build-laptop.mjs",
     "package": "node tools/build.mjs && ares-package dist/app dist/service -o release",
     "preview": "node tools/build.mjs && node tools/preview.mjs"
   },

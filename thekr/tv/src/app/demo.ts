@@ -4,9 +4,9 @@
 
 import { buildDaySchedule, computeState, delayTarget, iqamaDelay, localEpochDay, localMidnight, weekday, DAY, type ThekrConfig } from '../../../core/src/index.js';
 
-export type DemoScenario = 'adhan' | 'iqamaCountdown' | 'iqama' | 'prayer' | 'adhkar' | 'friday' | 'ramadan' | 'night' | 'urgent' | 'devMode' | 'iqamaChange' | 'quickMsgPrayer' | 'suhoor' | 'tour';
+export type DemoScenario = 'normal' | 'adhan' | 'iqamaCountdown' | 'iqama' | 'prayer' | 'adhkar' | 'friday' | 'ramadan' | 'night' | 'urgent' | 'devMode' | 'iqamaChange' | 'quickMsgPrayer' | 'suhoor' | 'tour';
 export const DEMO_NAMES: Record<DemoScenario, string> = {
-  adhan: 'الأذان', iqamaCountdown: 'العد للإقامة', iqama: 'الإقامة', prayer: 'الصلاة قائمة', adhkar: 'أذكار بعد الصلاة',
+  normal: 'الشاشة العادية', adhan: 'الأذان', iqamaCountdown: 'العد للإقامة', iqama: 'الإقامة', prayer: 'الصلاة قائمة', adhkar: 'أذكار بعد الصلاة',
   friday: 'خطبة الجمعة', ramadan: 'رمضان', night: 'المظهر الليلي', urgent: 'تنبيه عاجل', devMode: 'تنبيه وضع المطوّر', iqamaChange: 'لافتة تغيّر الإقامة', quickMsgPrayer: 'رسالة سريعة أثناء الصلاة', suhoor: 'ليل رمضان (السحور)', tour: 'جولة على كل الحالات',
 };
 export const TOUR: DemoScenario[] = ['adhan', 'iqamaCountdown', 'iqama', 'prayer', 'adhkar', 'friday', 'ramadan', 'night', 'suhoor', 'urgent', 'quickMsgPrayer', 'iqamaChange', 'devMode'];
@@ -55,6 +55,11 @@ export function demoTarget(c: ThekrConfig, scenario: DemoScenario, realNow: numb
   const next = st.next;
   const rule = s.prayers[next.prayer];
   switch (scenario) {
+    case 'normal': {
+      // The next moment with no prayer state on screen.
+      for (let t = now; t < now + DAY; t += 300000) if (computeState(s, c.overrides, t).mode === 'normal') return t;
+      return now;
+    }
     case 'adhan': return next.adhan - 4000;
     case 'iqamaCountdown': return Math.max(next.adhan + rule.adhanScreenMinutes * 60000 + 1000, next.iqama - 75000);
     case 'iqama': return next.iqama - 4000;

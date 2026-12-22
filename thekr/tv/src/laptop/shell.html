@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ذكر · نسخة العرض</title>
+<style>
+/*FONTS*/
+html, body { margin: 0; height: 100%; }
+body { font-family: 'IBM Plex Sans Arabic', Tahoma, sans-serif; background: #0D141B; color: #F1EBDD; display: flex; flex-direction: column; overflow: hidden; }
+.bar { display: flex; align-items: center; gap: 10px; padding: 10px 16px; flex-wrap: wrap; }
+.bar b { font-size: 20px; font-weight: 600; color: #E3B871; margin-inline-end: auto; }
+.bar button, .bar select { font: inherit; font-size: 15px; min-height: 40px; padding: 0 16px; border-radius: 10px; border: 1px solid #3A4753; background: #18222C; color: inherit; cursor: pointer; }
+.bar button:hover, .bar select:hover { border-color: #E3B871; }
+.bar button.main { background: #E3B871; border-color: #E3B871; color: #16212B; font-weight: 600; }
+.bar :focus-visible { outline: 3px solid #F1EBDD; outline-offset: 2px; }
+.stage { flex: 1; min-height: 0; display: flex; gap: 14px; padding: 0 16px 16px; }
+#tvWrap { flex: 1; min-width: 0; background: #000; border-radius: 10px; overflow: hidden; }
+#tvWrap:fullscreen { border-radius: 0; }
+iframe { display: block; width: 100%; height: 100%; border: 0; }
+#phoneWrap { width: 390px; max-width: 40vw; flex-shrink: 0; border-radius: 22px; overflow: hidden; background: #F5F1E8; }
+#phoneWrap[hidden] { display: none; }
+</style>
+</head>
+<body>
+<div class="bar">
+  <b>ذكر</b>
+  <select id="scenario" aria-label="عرض حالة على الشاشة"></select>
+  <button id="stop">الوضع الحالي</button>
+  <button id="phone" aria-pressed="true">إخفاء لوحة الجوال</button>
+  <button id="full" class="main">ملء الشاشة</button>
+</div>
+<div class="stage">
+  <div id="tvWrap"><iframe id="tv" title="شاشة المسجد" allow="autoplay; fullscreen"></iframe></div>
+  <div id="phoneWrap"><iframe id="ph" title="لوحة الجوال"></iframe></div>
+</div>
+<script id="pages" type="application/json">/*PAGES*/</script>
+<script>/*SHELL*/</script>
+</body>
+</html>
