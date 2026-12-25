@@ -2,7 +2,7 @@
 // strings, so the same code runs in tests and on the TV.
 
 import {
-  activeAnnouncements, allContent, buildDaySchedule, computeState, adhanTexts, contentGroups, iqamaChanges, lessonsOn, tarawihTonight, activeDayCards, devModeStatus, linkedTafsir, displayableContent,
+  activeAnnouncements, allContent, buildDaySchedule, computeState, adhanTexts, waitTexts, contentGroups, iqamaChanges, lessonsOn, tarawihTonight, activeDayCards, devModeStatus, linkedTafsir, displayableContent,
   lastThirdOfNight, pickContent, postPrayerAdhkar, CATEGORY_NAMES_AR, OCCASION_NAMES_AR, PRAYER_NAMES_AR, themeFor, layoutFor, DAY,
   type ContentItem, type DisplayState, type PrayerId, type ThekrConfig, type ThemeId,
 } from '../../../core/src/index.js';
@@ -26,6 +26,8 @@ export interface Frame {
   orientation: string;
   /** Share of the wait to the next prayer that has passed (0–1), for the countdown ring. */
   nextProgress: number;
+  /** True while the centre panel shows the big iqama countdown, so the side card would repeat it. */
+  hideNext: boolean;
   boardKey: string;
   boardHtml: string;
   prayerScreen: boolean;
@@ -284,6 +286,13 @@ function prayerName(id: PrayerId, jumuah: boolean) {
   return jumuah ? PRAYER_NAMES_AR.jumuah : PRAYER_NAMES_AR[id];
 }
 
+/** Texts for the wait before iqama, while more than a minute is left. */
+function waitItems(inp: ViewInput, st: DisplayState): ContentItem[] {
+  if (st.mode !== 'iqamaCountdown' || st.countdownTo - inp.now <= 60000) return [];
+  const c = inp.config;
+  return waitTexts(allContent(c), { hijriMonth: st.hijri.month, today: st.today.date, categoriesOff: c.contentPrefs.categoriesOff });
+}
+
 /** A text for the time of the adhan (e.g. repeating after the muezzin), with its source. */
 function adhanNote(inp: ViewInput, st: DisplayState): string {
   const c = inp.config;
@@ -360,6 +369,18 @@ function mainFor(inp: ViewInput, st: DisplayState): { key: string; html: string 
     };
   }
   if (st.mode === 'iqamaCountdown' && st.prayer) {
+    // While people wait: hadiths and manners of prayer, with the time left on the side card.
+    // The last minute shows the big countdown alone.
+    const wait = waitItems(inp, st);
+    if (wait.length) {
+      const per = Math.max(15000, rotateMs);
+      const k = Math.floor(now / per);
+      const it = wait[k % wait.length]!;
+      const hide = { hadithExpl: c.contentPrefs.hadithExplanations };
+      const full = withExplanation(it, [], hide);
+      const phase = !needsSplit(full) ? 'both' : now - k * per < per * splitShare(full) ? 'text' : 'expl';
+      return { key: 'wait:' + it.id + ':' + k + ':' + phase, html: contentCard(it, OCCASION_NAMES_AR.before_iqama, n, '', [], hide, phase) };
+    }
     return {
       key: 'iq:' + st.prayer,
       html: '<div class="center-stack full"><div class="lead">الإقامة لصلاة ' + prayerName(st.prayer, st.jumuah) + ' بعد</div>' +
@@ -553,6 +574,7 @@ export function buildFrame(inp: ViewInput): Frame {
     layout: layoutFor(c.display, st.today, inp.now),
     orientation: c.display.orientation || 'landscape',
     nextProgress: nextProgress(st, inp.now),
+    hideNext: st.mode === 'iqamaCountdown' && !!st.prayer && !waitItems(inp, st).length,
     ...(() => { const lay = layoutFor(c.display, st.today, inp.now); const b = lay === 'v7' ? boardFor(inp, st) : { key: 'none', html: '' }; return { boardKey: b.key, boardHtml: b.html }; })(),
     prayerScreen: st.mode === 'prayer',
     mainKey: main.key,

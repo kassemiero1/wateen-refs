@@ -50,11 +50,11 @@ export interface ContentSeries {
  * (after_fajr until sunrise).
  * adhan: shown on the adhan screen only (e.g. what to say after the muezzin).
  */
-export type Occasion = 'morning' | 'evening' | 'after_maghrib' | 'night' | 'last_third' | 'suhoor' | 'itikaf' | 'friday' | 'after_fard' | 'after_fajr' | 'after_dhuhr' | 'after_asr' | 'adhan';
-export const OCCASIONS: readonly Occasion[] = ['morning', 'evening', 'after_maghrib', 'night', 'last_third', 'suhoor', 'itikaf', 'friday', 'after_fard', 'after_fajr', 'after_dhuhr', 'after_asr', 'adhan'];
+export type Occasion = 'morning' | 'evening' | 'after_maghrib' | 'night' | 'last_third' | 'suhoor' | 'itikaf' | 'friday' | 'after_fard' | 'after_fajr' | 'after_dhuhr' | 'after_asr' | 'adhan' | 'before_iqama';
+export const OCCASIONS: readonly Occasion[] = ['morning', 'evening', 'after_maghrib', 'night', 'last_third', 'suhoor', 'itikaf', 'friday', 'after_fard', 'after_fajr', 'after_dhuhr', 'after_asr', 'adhan', 'before_iqama'];
 export const OCCASION_NAMES_AR: Record<Occasion, string> = {
   morning: 'أذكار الصباح', evening: 'أذكار المساء', after_maghrib: 'بعد المغرب', night: 'الليل', last_third: 'الثلث الأخير من الليل', suhoor: 'السحر',
-  itikaf: 'الاعتكاف والعشر الأواخر', friday: 'يوم الجمعة', after_fard: 'بعد الصلوات المفروضة', after_fajr: 'بعد صلاة الفجر', after_dhuhr: 'بعد صلاة الظهر', adhan: 'عند الأذان', after_asr: 'بعد صلاة العصر',
+  itikaf: 'الاعتكاف والعشر الأواخر', friday: 'يوم الجمعة', after_fard: 'بعد الصلوات المفروضة', after_fajr: 'بعد صلاة الفجر', after_dhuhr: 'بعد صلاة الظهر', adhan: 'عند الأذان', after_asr: 'بعد صلاة العصر', before_iqama: 'بين الأذان والإقامة',
 };
 export const POST_PRAYER_OCCASIONS: readonly Occasion[] = ['after_fard', 'after_fajr', 'after_dhuhr', 'after_asr'];
 

@@ -17,7 +17,7 @@ import {
 export const FIRST_PORT = 8730;
 export const LAST_PORT = 8739;
 // Big enough for a restore that carries the mosque logo (LAN only, PIN protected).
-const MAX_BODY_BYTES = 1024 * 1024;
+const MAX_BODY_BYTES = 2 * 1024 * 1024;
 const PIN_RE = /^[0-9]{4,8}$/;
 const MAX_SESSIONS = 12;
 const LOCK_AFTER = 5;
@@ -380,7 +380,8 @@ export function createThekrService(opts: ServiceOptions) {
       readJson(req, (err, body) => {
         const kind = body && body.kind === 'iqama' ? 'iqama' : 'alert';
         const v = body && Number.isInteger(body.volume) && body.volume >= 0 && body.volume <= 100 ? body.volume : undefined;
-        sendSse(state.appClients, { type: 'sound', kind, volume: v });
+        const tone = body && typeof body.tone === 'string' && /^[a-z]{2,12}$/.test(body.tone) ? body.tone : undefined;
+        sendSse(state.appClients, { type: 'sound', kind, volume: v, tone });
         json(res, 200, { ok: true, delivered: state.appClients.length > 0 });
       });
       return;

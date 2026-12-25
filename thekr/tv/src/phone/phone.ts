@@ -3,9 +3,9 @@
 // again by the TV before it reaches the screen.
 
 import {
-  allContent, backupConfig, defaultLook, iqamaDelay, TEXT_FONTS, TEXT_FONT_NAMES_AR, LAYOUTS, LAYOUT_NAMES_AR, PORTRAIT_LAYOUTS, DAY_CARD_IDS, DAY_CARD_NAMES_AR, defaultDayReminders, buildDaySchedule, CATEGORY_NAMES_AR, OCCASION_NAMES_AR, OCCASIONS, CONTENT_CATEGORIES, TAFSIR_CHOICES, TAFSIR_NAMES_AR, computeState, HIJRI_MONTHS_AR, devModeStatus, isoDate, localEpochDay, PRAYER_IDS, PRAYER_NAMES_AR,
+  IQAMA_TONES, IQAMA_TONE_NAMES_AR, allContent, backupConfig, defaultLook, iqamaDelay, TEXT_FONTS, TEXT_FONT_NAMES_AR, LAYOUTS, LAYOUT_NAMES_AR, PORTRAIT_LAYOUTS, DAY_CARD_IDS, DAY_CARD_NAMES_AR, defaultDayReminders, buildDaySchedule, CATEGORY_NAMES_AR, OCCASION_NAMES_AR, OCCASIONS, CONTENT_CATEGORIES, TAFSIR_CHOICES, TAFSIR_NAMES_AR, computeState, HIJRI_MONTHS_AR, devModeStatus, isoDate, localEpochDay, PRAYER_IDS, PRAYER_NAMES_AR,
   THEME_IDS, THEME_NAMES_AR, validateSettings,
-  type Announcement, type ConfigOp, type Lesson, type ContentCategory, type ContentItem, type TextFont, type ContentKind, type Occasion, type DisplayConfig, type PrayerId, type LayoutId, type LookConfig, type DayCardId,
+  type Announcement, type ConfigOp, type Lesson, type ContentCategory, type ContentItem, type TextFont, type ContentKind, type Occasion, type DisplayConfig, type PrayerId, type LayoutId, type LookConfig, type DayCardId, type IqamaTone,
   type Settings, type ThekrConfig,
 } from '../../../core/src/index.js';
 import { countdown, daysText, digits, esc, gregText, hijriText, localParts, timeText } from '../shared/format.js';
@@ -243,6 +243,9 @@ function render() {
   // Keep what was typed in an open form when the page redraws (e.g. after
   // switching to another app to copy a text and coming back).
   const kept = S.sheet ? saveForm() : null;
+  // Unsaved display and logo choices (being previewed on the TV) must survive a redraw,
+  // e.g. when a new config or a layout change arrives while the manager is still choosing.
+  const look = lookDirty && S.tab === 'more' ? saveLookFields() : null;
   let body = '';
   if (S.tab === 'today') body = tabToday();
   else if (S.tab === 'ann') body = tabAnn();
@@ -251,7 +254,26 @@ function render() {
   else body = tabMore();
   $app().innerHTML = body + nav() + (S.sheet ? renderSheet() : '');
   if (kept) restoreForm(kept);
+  if (look) restoreLookFields(look);
   window.scrollTo(0, scrollY);
+}
+
+let lookDirty = false;
+function lookFields(): HTMLInputElement[] {
+  return Array.prototype.slice.call(document.querySelectorAll('[id^="lk_"], input[name=lk_font], #d_rot'));
+}
+function saveLookFields(): { id: string; val: string; on: boolean }[] {
+  return lookFields().map((el) => ({ id: el.id || el.name + ':' + el.value, val: el.value, on: !!el.checked }));
+}
+function restoreLookFields(snap: { id: string; val: string; on: boolean }[]) {
+  for (const el of lookFields()) {
+    const s = snap.find((x) => x.id === (el.id || el.name + ':' + el.value));
+    if (!s) continue;
+    if (el.type === 'checkbox' || el.type === 'radio') el.checked = s.on;
+    else el.value = s.val;
+    const pct = el.getAttribute('data-pct');
+    if (pct) { const o = document.getElementById(pct); if (o) o.textContent = digits(el.value, N()) + '٪'; }
+  }
 }
 
 type FormSnap = { key: string; val: string; on: boolean }[];
@@ -557,6 +579,11 @@ function tabMore() {
     (c.logo ? '<div class="logo-prev"><img src="' + c.logo + '" alt="الشعار الحالي"></div>' : '<p class="help">لم يُرفع شعار بعد. صورة PNG أو JPG أو SVG، ويُفضّل أن تكون بخلفية شفافة. يصغّرها الجوال قبل إرسالها.</p>') +
     '<div class="btns"><label class="btn honey">' + (c.logo ? 'تغيير الشعار' : 'رفع الشعار') + '<input id="logoFile" type="file" accept="image/png,image/jpeg,image/svg+xml,image/webp" hidden></label>' +
     (c.logo ? '<button class="btn ghost" data-a="removeLogo">حذف الشعار</button>' : '') + '</div>' +
+    (c.logo ? '<h4 class="sub">نسخة الشعار بلون آخر</h4>' +
+      (c.logo2 ? '<div class="logo-prev"><img src="' + c.logo2 + '" alt="النسخة الثانية"></div>' : '') +
+      '<p class="help">إن كان للشعار نسخة سوداء وأخرى بيضاء فارفع الثانية هنا، ويعرض ذكر تلقائيًا النسخة الظاهرة على خلفية المظهر الحالي (الفاتح نهارًا والداكن ليلًا). وإن رُفعت نسخة واحدة بلون واحد وخلفية شفافة، يحوّلها ذكر إلى الأسود أو الأبيض عند الحاجة.</p>' +
+      '<div class="btns"><label class="btn ghost">' + (c.logo2 ? 'تغيير النسخة الثانية' : 'رفع النسخة الثانية') + '<input id="logoFile2" type="file" accept="image/png,image/jpeg,image/svg+xml,image/webp" hidden></label>' +
+      (c.logo2 ? '<button class="btn ghost" data-a="removeLogo2">حذف النسخة الثانية</button>' : '') + '</div>' : '') +
     '<label class="f">مكان الشعار<select id="lk_logo">' +
     [['beside', 'بجانب اسم المسجد'], ['replace', 'بدل اسم المسجد'], ['off', 'لا يظهر']].map((o) => '<option value="' + o[0] + '"' + (lp === o[0] ? ' selected' : '') + '>' + o[1] + '</option>').join('') + '</select></label>' +
     '<label class="f">حجم الشعار <span class="h" id="lk_ls_v">' + digits(d.look.logoScale || 100, n) + '٪</span><input id="lk_ls" type="range" min="50" max="200" step="10" value="' + (d.look.logoScale || 100) + '" data-pct="lk_ls_v"></label>' +
@@ -602,7 +629,8 @@ function tabMore() {
     '<p class="help">تُعزف عند:</p>' + chk('s_tadhan', sd.triggers.adhan, 'دخول وقت الأذان') + chk('s_turgent', sd.triggers.urgent, 'ظهور تنبيه عاجل') +
     chk('s_tann', sd.triggers.announcement, 'إضافة إعلان جديد') + chk('s_tsoon', sd.triggers.iqamaSoon, 'قبل الإقامة بدقيقة') +
     '<button class="btn ghost small" data-a="testSound" data-k="alert">جرّب نغمة التنبيه</button>' +
-    '<h2>نغمة الإقامة</h2><p class="help">ثلاث نغمات هابطة أطول، مختلفة تمامًا عن التنبيه. تُعزف عند الإقامة فقط.</p>' + chk('s_ion', sd.iqamaOn, 'مفعّلة') +
+    '<h2>نغمة الإقامة</h2><p class="help">أطول من التنبيه ومختلفة عنه تمامًا. تُعزف عند الإقامة فقط. اختر نغمة واضغط «جرّب» لسماعها على التلفاز.</p>' + chk('s_ion', sd.iqamaOn, 'مفعّلة') +
+    '<label class="f">النغمة<select id="s_itone">' + IQAMA_TONES.map((t) => '<option value="' + t + '"' + ((sd.iqamaTone || 'twochimes') === t ? ' selected' : '') + '>' + IQAMA_TONE_NAMES_AR[t] + '</option>').join('') + '</select></label>' +
     '<label class="f">المستوى<input id="s_ivol" type="range" min="0" max="100" step="5" value="' + sd.iqamaVolume + '"></label>' +
     '<button class="btn ghost small" data-a="testSound" data-k="iqama">جرّب نغمة الإقامة</button>' +
     '<button class="btn primary" data-a="saveSound">حفظ الأصوات</button></div></section>';
@@ -773,6 +801,7 @@ async function sendPreview(d: DisplayConfig | null) {
   try { await call('/api/preview', { display: d }); } catch (e) { /* the TV shows the change on save anyway */ }
 }
 function schedulePreview() {
+  lookDirty = true;
   if (previewTimer) clearTimeout(previewTimer);
   previewTimer = setTimeout(() => { previewTimer = null; void sendPreview(lookForm()); }, 250);
 }
@@ -915,8 +944,11 @@ async function action(a: string, el: HTMLElement) {
       await op({ op: 'settings', settings: s }, 'حُفظت إعدادات الصلاة');
       return;
     }
+    case 'removeLogo2':
+      confirmThen('حذف النسخة الثانية؟', 'يبقى الشعار الأول وحده.', 'حذف', () => { void op({ op: 'logo', logo: null, second: true }, 'حُذفت النسخة الثانية'); });
+      return;
     case 'removeLogo':
-      confirmThen('حذف الشعار؟', 'يعود اسم المسجد وحده على الشاشة.', 'حذف', () => { void op({ op: 'logo', logo: null }, 'حُذف الشعار'); });
+      confirmThen('حذف الشعار؟', c && c.logo2 ? 'تصبح النسخة الثانية هي الشعار.' : 'يعود اسم المسجد وحده على الشاشة.', 'حذف', () => { void op({ op: 'logo', logo: null }, 'حُذف الشعار'); });
       return;
     case 'saveMosque':
       await op({ op: 'mosque', mosque: { name: val('m_name'), subtitle: val('m_sub'), notice: val('m_notice'), khutbahTitle: val('m_kt'), khatib: val('m_kb') } });
@@ -935,24 +967,26 @@ async function action(a: string, el: HTMLElement) {
     case 'saveLook':
     case 'resetLook': {
       const d = a === 'resetLook' ? { ...c!.display, rotateSeconds: 20, look: { ...defaultLook(), logoPlacement: c!.display.look.logoPlacement, logoScale: c!.display.look.logoScale }, layout: { day: 'a' as LayoutId, night: 'a' as LayoutId } } : lookForm();
+      lookDirty = false;
       await op({ op: 'display', display: d }, a === 'resetLook' ? 'عاد شكل العرض للافتراضي' : 'حُفظ شكل العرض');
       void sendPreview(null);
       return;
     }
     case 'cancelLook': {
+      lookDirty = false;
       void sendPreview(null);
       render();
       toast('أُلغيت المعاينة');
       return;
     }
     case 'saveSound':
-      await op({ op: 'display', display: { ...c.display, sound: { alertOn: checked('s_aon'), alertVolume: intVal('s_avol'), iqamaOn: checked('s_ion'), iqamaVolume: intVal('s_ivol'),
+      await op({ op: 'display', display: { ...c.display, sound: { alertOn: checked('s_aon'), alertVolume: intVal('s_avol'), iqamaOn: checked('s_ion'), iqamaVolume: intVal('s_ivol'), iqamaTone: (val('s_itone') || 'twochimes') as IqamaTone,
         triggers: { adhan: checked('s_tadhan'), urgent: checked('s_turgent'), announcement: checked('s_tann'), iqamaSoon: checked('s_tsoon') } } } }, 'حُفظت الأصوات');
       return;
     case 'testSound':
       try {
         const k = el.getAttribute('data-k');
-        const j = await call('/api/sound-test', { kind: k, volume: intVal(k === 'iqama' ? 's_ivol' : 's_avol') });
+        const j = await call('/api/sound-test', { kind: k, volume: intVal(k === 'iqama' ? 's_ivol' : 's_avol'), tone: k === 'iqama' ? val('s_itone') : undefined });
         toast(j.delivered ? 'تُعزف الآن على التلفاز' : 'الشاشة غير متصلة الآن', !j.delivered);
       } catch (e) { toast((e as Error).message, true); }
       return;
@@ -1068,10 +1102,11 @@ function shrinkLogo(file: File): Promise<string> {
 }
 document.addEventListener('change', (e) => {
   const t = e.target as HTMLInputElement;
-  if (t.id !== 'logoFile' || !t.files || !t.files[0]) return;
+  if ((t.id !== 'logoFile' && t.id !== 'logoFile2') || !t.files || !t.files[0]) return;
   const f = t.files[0];
+  const second = t.id === 'logoFile2';
   t.value = '';
-  shrinkLogo(f).then((logo) => op({ op: 'logo', logo }, 'رُفع الشعار')).catch((x) => toast((x as Error).message, true));
+  shrinkLogo(f).then((logo) => op({ op: 'logo', logo, second }, second ? 'رُفعت النسخة الثانية' : 'رُفع الشعار')).catch((x) => toast((x as Error).message, true));
 });
 
 // Search filters rows in place (no re-render, so the keyboard stays open).

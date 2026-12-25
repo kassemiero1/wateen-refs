@@ -140,11 +140,19 @@ export function validateLook(l: LookConfig): ValidationError[] {
   return e;
 }
 
+export type IqamaTone = 'twochimes' | 'dingdong' | 'chime';
+export const IQAMA_TONES: readonly IqamaTone[] = ['twochimes', 'dingdong', 'chime'];
+export const IQAMA_TONE_NAMES_AR: Record<IqamaTone, string> = {
+  twochimes: 'رنّتان متتاليتان', dingdong: 'نغمتان: عالية ثم منخفضة', chime: 'ثلاث نغمات هابطة (السابقة)',
+};
+
 export interface SoundConfig {
   alertOn: boolean;
   alertVolume: number;
   iqamaOn: boolean;
   iqamaVolume: number;
+  /** Which tune plays at iqama (all made in the TV, none is the adhan). */
+  iqamaTone: IqamaTone;
   /** Which events play the alert beep. The iqama chime plays only at iqama. */
   triggers: { adhan: boolean; urgent: boolean; announcement: boolean; iqamaSoon: boolean };
 }
@@ -189,6 +197,9 @@ export interface ThekrConfig {
   dayReminders: Record<DayCardId, boolean>;
   /** The mosque's logo as a small image (data URL, resized on the phone), or null. */
   logo: string | null;
+  /** A second version of the logo in another colour (e.g. white beside a black one), or null.
+   *  The screen shows whichever version stands out on the current background. */
+  logo2: string | null;
   /** The last change of the regular iqama rules, kept 2 days for the warning banner. */
   iqamaChange: { at: number; before: Settings['prayers'] } | null;
 }
@@ -204,7 +215,7 @@ export function defaultConfig(): ThekrConfig {
       theme: 'auto', dayTheme: 'jidar', nightTheme: 'sajjad',
       numerals: 'arabic', clock24: false, showSeconds: true, showLastThird: true,
       rotateSeconds: 20, weather: { enabled: true }, look: defaultLook(), layout: { day: 'a', night: 'a' }, orientation: 'landscape',
-      sound: { alertOn: true, alertVolume: 50, iqamaOn: true, iqamaVolume: 60, triggers: { adhan: true, urgent: true, announcement: false, iqamaSoon: false } },
+      sound: { alertOn: true, alertVolume: 50, iqamaOn: true, iqamaVolume: 60, iqamaTone: 'twochimes', triggers: { adhan: true, urgent: true, announcement: false, iqamaSoon: false } },
     },
     announcements: [],
     lessons: [],
@@ -218,6 +229,7 @@ export function defaultConfig(): ThekrConfig {
     overrides: [],
     iqamaChange: null,
     logo: null,
+    logo2: null,
     dayReminders: defaultDayReminders(),
     system: { devModeRenewedAt: null, pinHash: null, pinSalt: null, sessions: [], pairToken: null, clockOffsetMs: 0 },
   };
@@ -319,6 +331,7 @@ export function validateDisplay(d: DisplayConfig): ValidationError[] {
   const sd = d.sound;
   const vol = (v: unknown) => typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= 100;
   if (!sd || !isBool(sd.alertOn) || !isBool(sd.iqamaOn) || !vol(sd.alertVolume) || !vol(sd.iqamaVolume) || !sd.triggers ||
+    !IQAMA_TONES.includes(sd.iqamaTone) ||
     !['adhan', 'urgent', 'announcement', 'iqamaSoon'].every((k) => isBool((sd.triggers as any)[k]))) e.push({ path: 'sound', message: 'إعدادات الصوت غير صحيحة (المستوى من ٠ إلى ١٠٠)' });
   return e;
 }
@@ -352,6 +365,7 @@ export function validateConfig(c: ThekrConfig): ValidationError[] {
   else c.lessons.forEach((l, i) => pre(`lessons.${i}`, validateLesson(l)));
   pre('tarawih', validateTarawih(c.tarawih));
   if (c.logo !== null && c.logo !== undefined && !isLogo(c.logo)) e.push({ path: 'logo', message: 'الشعار غير صالح' });
+  if (c.logo2 !== null && c.logo2 !== undefined && !isLogo(c.logo2)) e.push({ path: 'logo2', message: 'الشعار غير صالح' });
   if (!Array.isArray(c.overrides) || c.overrides.length > 60) e.push({ path: 'overrides', message: 'الحد ٦٠ تعديلًا' });
   else c.overrides.forEach((o, i) => pre(`overrides.${i}`, validateOverride(o)));
   const s = c.system;
@@ -383,6 +397,7 @@ export function upgradeChecked(raw: unknown): { config: ThekrConfig; errors: Val
       sound: {
         ...d.display.sound, ...((r.display && r.display.sound) || {}),
         triggers: { ...d.display.sound.triggers, ...((r.display && r.display.sound && r.display.sound.triggers) || {}) },
+        iqamaTone: IQAMA_TONES.includes(r.display && r.display.sound && (r.display.sound as any).iqamaTone) ? (r.display!.sound as any).iqamaTone : d.display.sound.iqamaTone,
       },
     },
     // Before 19 Dec 2026 texts had draft/approved/retired; the approval step was removed.
@@ -398,6 +413,7 @@ export function upgradeChecked(raw: unknown): { config: ThekrConfig; errors: Val
     libraryPinned: Array.isArray(r.libraryPinned) ? r.libraryPinned : [],
     contentPrefs: { ...defaultSchedulePrefs(), ...(r.contentPrefs || {}) },
     logo: isLogo(r.logo) ? r.logo : null,
+    logo2: isLogo(r.logo2) ? r.logo2 : null,
     dayReminders: { ...defaultDayReminders(), ...(r.dayReminders && typeof r.dayReminders === 'object' ? r.dayReminders : {}) },
     iqamaChange: r.iqamaChange && typeof r.iqamaChange.at === 'number' && r.iqamaChange.before ? r.iqamaChange : null,
     system: { ...d.system, ...(r.system || {}) },
@@ -439,7 +455,7 @@ export type ConfigOp =
   | { op: 'lesson.upsert'; item: Lesson }
   | { op: 'lesson.delete'; id: string }
   | { op: 'tarawih'; tarawih: TarawihConfig }
-  | { op: 'logo'; logo: string | null }
+  | { op: 'logo'; logo: string | null; second?: boolean }
   | { op: 'dayReminders'; dayReminders: Record<DayCardId, boolean> };
 
 export type OpResult = { ok: true; config: ThekrConfig } | { ok: false; errors: ValidationError[] };
@@ -513,7 +529,12 @@ export function applyOp(c: ThekrConfig, op: ConfigOp, now: number): OpResult {
     }
     case 'logo':
       if (op.logo !== null && !isLogo(op.logo)) return fail('الصورة غير مدعومة أو كبيرة جدًا', 'logo');
-      n.logo = op.logo;
+      if (op.second) n.logo2 = op.logo;
+      else {
+        n.logo = op.logo;
+        // Removing the main logo moves the second version up, so the screen still has one.
+        if (op.logo === null && n.logo2) { n.logo = n.logo2; n.logo2 = null; }
+      }
       break;
     case 'tarawih':
       errs = validateTarawih(op.tarawih);

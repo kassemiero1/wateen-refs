@@ -64,7 +64,9 @@ try {
   await p.fill('#u_text', 'صلاة الجنازة بعد العصر');
   await p.click('[data-a=saveUrgent]');
   await tv.waitForTimeout(1600);
-  check((await tv.locator('.urgent-text').textContent()) === 'صلاة الجنازة بعد العصر', 'urgent message shows on the TV');
+  // Normal screen: in the centre panel. Adhan/iqama/prayer time: in the side note (or the prayer screen).
+  const urgTxt = await tv.evaluate(() => { const e = document.querySelector('.urgent-text, .note.urgent .note-t, #prayerUrgent:not(.hidden)'); return e ? e.textContent : ''; });
+  check(urgTxt === 'صلاة الجنازة بعد العصر', 'urgent message shows on the TV');
   await tv.screenshot({ path: path.join(out, 'tv-urgent.png') });
 
   // Content: source required, then shown; hide works.
@@ -139,6 +141,11 @@ try {
   await tv.waitForTimeout(1200);
   const logo = await tv.evaluate(() => { const i = document.getElementById('mosqueLogo'); return { cfg: (window.__thekr.config.logo || '').slice(0, 22), shown: !i.classList.contains('hidden') && !!i.getAttribute('src') }; });
   check(logo.cfg === 'data:image/png;base64,' && logo.shown, 'logo uploaded from the phone shows on the TV');
+  await p.waitForTimeout(300);
+  await p.setInputFiles('#logoFile2', path.join(root, 'test/fixtures/sample-logo-white.png'));
+  await tv.waitForTimeout(1200);
+  const l2 = await tv.evaluate(() => (window.__thekr.config.logo2 || '').slice(0, 22));
+  check(l2 === 'data:image/png;base64,', 'second colour version of the logo reaches the TV');
   await p.waitForTimeout(300);
   await p.selectOption('#lk_logo', 'replace');
   await tv.waitForTimeout(900);

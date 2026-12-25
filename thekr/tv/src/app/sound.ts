@@ -1,6 +1,7 @@
 // Soft tones made in the browser (no audio files, no adhan audio):
 // - alert: two short light beeps (adhan time, urgent message);
-// - iqama: a gentle three-note chime, clearly different from the alert.
+// - iqama: a longer tune chosen on the phone (two chimes by default, ding-dong, or the older chime),
+//   all clearly different from the alert.
 
 let ctx: AudioContext | null = null;
 
@@ -51,14 +52,22 @@ function tone(ac: AudioContext, freq: number, start: number, dur: number, gain: 
 /** Last sounds requested (for the diagnostics screen and automated tests). */
 export const soundLog: { at: number; kind: string; played: boolean }[] = [];
 
-export function playSound(kind: 'alert' | 'iqama', volume: number) {
-  const ok = playSoundInner(kind, volume);
+export function playSound(kind: 'alert' | 'iqama', volume: number, iqamaTone = 'twochimes') {
+  const ok = playSoundInner(kind, volume, iqamaTone);
   soundLog.push({ at: Date.now(), kind, played: ok });
   if (soundLog.length > 20) soundLog.shift();
   return ok;
 }
 
-function playSoundInner(kind: 'alert' | 'iqama', volume: number) {
+/** A struck bell: a fundamental with inharmonic partials and a long fade. */
+function bell(ac: AudioContext, freq: number, start: number, v: number) {
+  tone(ac, freq, start, 2.6, v, 'sine');
+  tone(ac, freq * 2, start, 1.6, v * 0.45, 'sine');
+  tone(ac, freq * 2.76, start, 1.1, v * 0.25, 'sine');
+  tone(ac, freq * 5.4, start, 0.5, v * 0.1, 'sine');
+}
+
+function playSoundInner(kind: 'alert' | 'iqama', volume: number, iqamaTone: string) {
   const ac = audio();
   if (!ac || volume <= 0) return false;
   stopSounds();
@@ -67,10 +76,17 @@ function playSoundInner(kind: 'alert' | 'iqama', volume: number) {
   if (kind === 'alert') {
     tone(ac, 880, t, 0.16, v, 'sine');
     tone(ac, 880, t + 0.28, 0.16, v, 'sine');
-  } else {
+  } else if (iqamaTone === 'dingdong') {
+    tone(ac, 784, t, 1.4, v, 'sine');
+    tone(ac, 622.25, t + 0.7, 2.0, v, 'sine');
+  } else if (iqamaTone === 'chime') {
     tone(ac, 659.25, t, 0.9, v, 'triangle');
     tone(ac, 523.25, t + 0.45, 0.9, v, 'triangle');
     tone(ac, 392.0, t + 0.9, 1.4, v, 'triangle');
+  } else {
+    // Two chimes: the same bell note struck twice.
+    bell(ac, 659.25, t, v * 0.8);
+    bell(ac, 659.25, t + 1.2, v * 0.8);
   }
   return true;
 }

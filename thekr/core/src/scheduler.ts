@@ -178,6 +178,8 @@ export function contentGroups(all: readonly ContentItem[], ctx: PickContext, ser
     .filter((i) => !i.forId)
     // Adhan texts belong only to the adhan screen.
     .filter((i) => !(i.occasions && i.occasions.includes('adhan')))
+    // Texts for the wait between adhan and iqama show on that screen only.
+    .filter((i) => !(i.occasions && i.occasions.includes('before_iqama')))
     // Important-day texts show on their day's card only.
     .filter((i) => !(i.category === 'days'));
 
@@ -276,6 +278,15 @@ export function postPrayerAdhkar(all: readonly ContentItem[], prayer: PrayerId |
       const o = i.occasions || [];
       return o.includes('after_fard') || (!!prayer && o.includes(('after_' + prayer) as Occasion));
     });
+}
+
+/** Texts for the wait between adhan and iqama (occasion 'before_iqama'): prayer manners and virtues. */
+export function waitTexts(all: readonly ContentItem[], ctx: { hijriMonth: number; today: string; categoriesOff: ContentCategory[] }): ContentItem[] {
+  const off = new Set(ctx.categoriesOff);
+  return displayableContent(all, undefined, { hijriMonth: ctx.hijriMonth, today: ctx.today })
+    .filter((i) => !(i.category && off.has(i.category)))
+    .filter((i) => !!i.occasions && i.occasions.includes('before_iqama'))
+    .sort(byPriority);
 }
 
 /** Texts for the adhan screen (occasion 'adhan'). */

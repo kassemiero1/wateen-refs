@@ -56,6 +56,21 @@ const shots = [
   ['layout-d-devmode', R(2026, 12, 16, 12, 30), { layout: 'd', devMode: R(2026, 11, 8, 12, 0) }],
   ['logo-beside', R(2026, 12, 16, 20, 10), { logo: 'beside' }],
   ['logo-replace', R(2026, 12, 16, 12, 30), { logo: 'replace', logoScale: 130 }],
+  ['logo2-day', R(2026, 12, 16, 12, 30), { logo: 'beside', logoTone: 'both' }],
+  ['logo2-night', R(2026, 12, 16, 20, 10), { logo: 'beside', logoTone: 'both' }],
+  ['logo1-black-night', R(2026, 12, 16, 20, 10), { logo: 'beside', logoTone: 'black' }],
+  ['logorep-a', R(2026, 12, 16, 20, 10), { logo: 'replace', layout: 'a' }],
+  ['logorep-b', R(2026, 12, 16, 20, 10), { logo: 'replace', layout: 'b' }],
+  ['logorep-c', R(2026, 12, 16, 20, 10), { logo: 'replace', layout: 'c' }],
+  ['logorep-d', R(2026, 12, 16, 20, 10), { logo: 'replace', layout: 'd' }],
+  ['logorep-h', R(2026, 12, 16, 20, 10), { logo: 'replace', layout: 'h' }],
+  ['logorep-v1', R(2026, 12, 16, 20, 10), { logo: 'replace', layout: 'v1', orient: 'portrait-right' }],
+  ['logorep-v2', R(2026, 12, 16, 20, 10), { logo: 'replace', layout: 'v2', orient: 'portrait-right' }],
+  ['logorep-v3', R(2026, 12, 16, 20, 10), { logo: 'replace', layout: 'v3', orient: 'portrait-right' }],
+  ['logorep-v4', R(2026, 12, 16, 20, 10), { logo: 'replace', layout: 'v4', orient: 'portrait-right' }],
+  ['logorep-v5', R(2026, 12, 16, 20, 10), { logo: 'replace', layout: 'v5', orient: 'portrait-right' }],
+  ['logorep-v6', R(2026, 12, 16, 20, 10), { logo: 'replace', layout: 'v6', orient: 'portrait-right' }],
+  ['logorep-v7', R(2026, 12, 16, 20, 10), { logo: 'replace', layout: 'v7', orient: 'portrait-right' }],
   ['logo-layout-b', R(2026, 12, 16, 20, 10), { logo: 'beside', layout: 'b' }],
   ['logo-layout-c', R(2026, 12, 16, 12, 30), { logo: 'beside', layout: 'c' }],
   ['logo-layout-d', R(2026, 12, 16, 20, 10), { logo: 'replace', layout: 'd' }],
@@ -120,7 +135,10 @@ const shots = [
   ['new-mistakes', R(2026, 12, 16, 12, 30), { cats: ['mistakes'] }],
   ['new-kids', R(2026, 12, 16, 20, 10), { cats: ['kids'] }],
 ];
-const LOGO = 'data:image/png;base64,' + fs.readFileSync(path.join(root, 'test/fixtures/sample-logo.png')).toString('base64');
+const b64 = (f) => 'data:image/png;base64,' + fs.readFileSync(path.join(root, 'test/fixtures/' + f)).toString('base64');
+const LOGO = b64('sample-logo.png');
+const LOGO_BLACK = b64('sample-logo-black.png');
+const LOGO_WHITE = b64('sample-logo-white.png');
 const only = process.argv[2];
 
 const browser = await chromium.launch();
@@ -132,7 +150,8 @@ for (const [name, at, o] of shots) {
   page.on('pageerror', (e) => errors.push(String(e)));
   page.on('console', (m) => { if (m.type() === 'error' && !/127\.0\.0\.1:1|ERR_CONNECTION|Failed to load resource|open-meteo/.test(m.text())) errors.push(m.text()); });
   await page.clock.setFixedTime(at);
-  if (o.logo) o.logoData = LOGO;
+  if (o.logo) o.logoData = o.logoTone === 'black' || o.logoTone === 'both' ? LOGO_BLACK : LOGO;
+  if (o.logoTone === 'both') o.logo2Data = LOGO_WHITE;
   await page.addInitScript((o) => {
     const c = { version: 1, rev: 1, mosque: { name: 'جامع الشيخ محمد بن عبدالعزيز الجميح', subtitle: 'الرياض', notice: 'نرجو إغلاق الجوال قبل الدخول', khutbahTitle: o.sample ? '[عنوان الخطبة يكتبه المسجد]' : '', khatib: '' } };
     c.display = { theme: o.theme || 'auto', dayTheme: 'jidar', nightTheme: 'sajjad', numerals: 'arabic', clock24: false, showSeconds: true, showLastThird: true, rotateSeconds: o.rotate ? 1000 : 20, weather: { enabled: true } };
@@ -144,7 +163,7 @@ for (const [name, at, o] of shots) {
     if (o.look) c.display.look = o.look;
     if (o.layout) c.display.layout = { day: o.layout, night: o.layout };
     if (o.orient) c.display.orientation = o.orient;
-    if (o.logo) { c.logo = o.logoData; c.display.look = { ...(c.display.look || {}), logoPlacement: o.logo, logoScale: o.logoScale || 100 }; }
+    if (o.logo) { c.logo = o.logoData; c.logo2 = o.logo2Data || null; c.display.look = { ...(c.display.look || {}), logoPlacement: o.logo, logoScale: o.logoScale || 100 }; }
     if (o.split) {
       c.contentPrefs = { auto: false, categoriesOff: ['quran','tafsir','hadith','nawawi40','tawhid','athar','fatawa','adhkar','month','sunnah','night','prayer'], morningMinutesAfterSunrise: 120, suhoorMinutes: 60, rotation: 'continuous', perPeriod: 6, tafsir: 'mukhtasar', hadithExplanations: true };
       c.content = [{ id: 'sp1', kind: 'ayah', category: 'reminder', text: '[نص تجريبي طويل للاختبار فقط] '.repeat(9), source: '[المصدر]', status: 'active', explanation: '[شرح تجريبي طويل للاختبار فقط] '.repeat(14), explanationSource: '[مصدر الشرح]' }];

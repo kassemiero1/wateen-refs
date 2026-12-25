@@ -177,7 +177,7 @@ function openEvents() {
       if (ev.scenario === 'stop') endDemo();
       else if ((DEMO_NAMES as any)[ev.scenario]) runDemo(ev.scenario as DemoScenario, { ramadan: !!ev.ramadan, friday: !!ev.friday });
     } else if (ev.type === 'sound' && (ev.kind === 'alert' || ev.kind === 'iqama')) {
-      playSound(ev.kind, ev.kind === 'alert' ? (typeof ev.volume === 'number' ? ev.volume : config.display.sound.alertVolume) : (typeof ev.volume === 'number' ? ev.volume : config.display.sound.iqamaVolume));
+      playSound(ev.kind, ev.kind === 'alert' ? (typeof ev.volume === 'number' ? ev.volume : config.display.sound.alertVolume) : (typeof ev.volume === 'number' ? ev.volume : config.display.sound.iqamaVolume), typeof ev.tone === 'string' ? ev.tone : config.display.sound.iqamaTone);
     } else if (ev.type === 'config' && ev.config) {
       if (ev.config.rev >= config.rev) { const old = config; saveConfig(upgradeConfig(ev.config)); announcementSound(old, config); }
     }
@@ -277,16 +277,75 @@ try {
 } catch (e) { /* older engines: the next card change fits again */ }
 
 let lastLogo = '';
-/** Shows the mosque's logo beside the name, in place of it, or not at all. */
-function applyLogo(logo: string | null | undefined, placement: string | undefined) {
-  const mode = logo ? placement || 'beside' : 'off';
-  const key = mode + ':' + (logo ? logo.length + logo.slice(-32) : '');
+interface LogoTone { lum: number; clear: boolean; mono: boolean }
+const toneCache: Record<string, LogoTone | 'loading'> = {};
+/** How light a logo is (0 dark … 1 light), counting only its visible pixels. */
+function logoTone(src: string): LogoTone | null {
+  const key = src.length + src.slice(-48);
+  const t = toneCache[key];
+  if (t) return t === 'loading' ? null : t;
+  toneCache[key] = 'loading';
+  const img = new Image();
+  img.onload = () => {
+    try {
+      const cv = document.createElement('canvas');
+      cv.width = 64; cv.height = 64;
+      const g = cv.getContext('2d')!;
+      g.drawImage(img, 0, 0, 64, 64);
+      const d = g.getImageData(0, 0, 64, 64).data;
+      let w = 0, lum = 0, sat = 0, clearPx = 0;
+      for (let i = 0; i < d.length; i += 4) {
+        const a = d[i + 3]! / 255;
+        if (a < 0.1) { clearPx++; continue; }
+        const r = d[i]!, gg = d[i + 1]!, b = d[i + 2]!;
+        lum += a * (0.2126 * r + 0.7152 * gg + 0.0722 * b) / 255;
+        sat += a * (Math.max(r, gg, b) - Math.min(r, gg, b)) / 255;
+        w += a;
+      }
+      toneCache[key] = { lum: w ? lum / w : 0.5, clear: clearPx > 64 * 64 * 0.1, mono: w ? sat / w < 0.18 : true };
+    } catch (e) { toneCache[key] = { lum: 0.5, clear: false, mono: false }; }
+    lastLogo = ''; render();
+  };
+  img.onerror = () => { toneCache[key] = { lum: 0.5, clear: false, mono: false }; };
+  img.src = src;
+  return null;
+}
+/** How light the background behind an element is (0 dark … 1 light). */
+function backgroundLum(el: HTMLElement): number {
+  for (let e: HTMLElement | null = el; e; e = e.parentElement) {
+    const m = /rgba?\(([\d.]+),\s*([\d.]+),\s*([\d.]+)(?:,\s*([\d.]+))?/.exec(getComputedStyle(e).backgroundColor);
+    if (m && (m[4] === undefined || +m[4] > 0.5)) return (0.2126 * +m[1]! + 0.7152 * +m[2]! + 0.0722 * +m[3]!) / 255;
+  }
+  return 0.5;
+}
+/** Shows the mosque's logo beside the name, in place of it, or not at all. With two colour
+ *  versions it picks the one that stands out on the current background; with one version
+ *  that is a single colour on a clear background, it recolours it black or white if needed. */
+function applyLogo(logo: string | null | undefined, logo2: string | null | undefined, placement: string | undefined) {
+  const box = $('mosque');
+  const mode = logo || logo2 ? placement || 'beside' : 'off';
+  const bg = mode === 'off' ? 0.5 : backgroundLum(box);
+  const options = [logo, logo2].filter((x): x is string => !!x);
+  let pick = options[0] || '';
+  let filter = '';
+  if (options.length) {
+    const tones = options.map(logoTone);
+    if (tones.every((t) => t)) {
+      const score = (t: LogoTone) => Math.abs(t.lum - bg);
+      let best = 0;
+      tones.forEach((t, i) => { if (score(t!) > score(tones[best]!)) best = i; });
+      pick = options[best]!;
+      const t = tones[best]!;
+      if (score(t) < 0.35 && t.clear && t.mono) filter = bg < 0.5 ? 'brightness(0) invert(1)' : 'brightness(0)';
+    }
+  }
+  const key = mode + ':' + (pick ? pick.length + pick.slice(-32) : '') + ':' + filter;
   if (key === lastLogo) return;
   lastLogo = key;
   const img = $('mosqueLogo') as HTMLImageElement;
-  if (logo && mode !== 'off') { if (img.src !== logo) img.src = logo; } else img.removeAttribute('src');
+  if (pick && mode !== 'off') { if (img.src !== pick) img.src = pick; } else img.removeAttribute('src');
+  img.style.filter = filter;
   img.classList.toggle('hidden', mode === 'off');
-  const box = $('mosque');
   box.classList.toggle('logo-beside', mode === 'beside');
   box.classList.toggle('logo-replace', mode === 'replace');
 }
@@ -364,7 +423,7 @@ function render() {
   const themeClass = 'theme-' + f.theme;
   if (document.body.className !== themeClass) document.body.className = themeClass;
   applyLook(vc.display.look);
-  applyLogo(config.logo, vc.display.look.logoPlacement);
+  applyLogo(config.logo, config.logo2, vc.display.look.logoPlacement);
   if (f.orientation !== orientation) { orientation = f.orientation; fit(); lastFrameKeys = {}; }
   const layoutClass = 'layout-' + f.layout;
   const scr = $('screen');
@@ -372,6 +431,7 @@ function render() {
     scr.className = scr.className.replace(/\blayout-\w+/g, '').trim() + ' ' + layoutClass;
     lastFrameKeys = {};
   }
+  scr.classList.toggle('no-next', f.hideNext);
   setText('mosqueName', config.mosque.name);
   setText('mosqueSub', config.mosque.subtitle);
   setText('clockHm', f.clock.hm);
@@ -422,7 +482,7 @@ function soundsFor(f: Frame, t: number) {
   const alert = () => { if (s.alertOn) playSound('alert', s.alertVolume); };
   if (prevMode !== null) {
     const iqamaNow = (mode === 'iqama' || mode === 'prayer') && prevMode !== 'iqama' && prevMode !== 'prayer';
-    if (iqamaNow && s.iqamaOn) playSound('iqama', s.iqamaVolume);
+    if (iqamaNow && s.iqamaOn) playSound('iqama', s.iqamaVolume, s.iqamaTone);
     else if (mode === 'adhan' && prevMode !== 'adhan' && s.triggers.adhan) alert();
     else if (urgent && urgent !== prevUrgent && s.triggers.urgent) alert();
     else if (mode === 'iqamaCountdown' && s.triggers.iqamaSoon && f.state.countdownTo - t <= 60000) {

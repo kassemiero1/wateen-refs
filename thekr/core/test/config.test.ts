@@ -210,6 +210,15 @@ test('layouts by day and night; mosque logo upload, limits and backup', async ()
   const r3 = m.applyOp(m.defaultConfig(), { op: 'restore', backup: b }, 2);
   assert.ok(r3.ok); assert.equal((r3 as any).config.logo, png);
   assert.equal((m.applyOp(c, { op: 'logo', logo: null }, 1) as any).config.logo, null);
+  // A second colour version: kept apart, restored with the backup, moves up if the first is removed.
+  const png2 = 'data:image/png;base64,iVBORw0KGgq=';
+  const r4 = m.applyOp(c, { op: 'logo', logo: png2, second: true }, 1);
+  assert.ok(r4.ok); const c4 = (r4 as any).config;
+  assert.equal(c4.logo, png); assert.equal(c4.logo2, png2);
+  const r5 = m.applyOp(m.defaultConfig(), { op: 'restore', backup: JSON.parse(JSON.stringify(m.backupConfig(c4))) }, 2);
+  assert.equal((r5 as any).config.logo2, png2);
+  const c6 = (m.applyOp(c4, { op: 'logo', logo: null }, 1) as any).config;
+  assert.equal(c6.logo, png2); assert.equal(c6.logo2, null);
 });
 
 test('upright TV: orientation checked, layouts fall back to ones that fit', async () => {

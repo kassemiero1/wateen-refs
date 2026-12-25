@@ -58,7 +58,7 @@ function answer(path: string, body: any): [number, unknown] {
     case '/api/status': return [200, { ok: true, status: status() }];
     case '/api/demo': send(clients.app, { type: 'demo', scenario: body.scenario, ramadan: !!body.ramadan, friday: !!body.friday }); return [200, { ok: true, delivered }];
     case '/api/preview': send(clients.app, { type: 'preview', display: (body && body.display) || null }); return [200, { ok: true, delivered }];
-    case '/api/sound-test': send(clients.app, { type: 'sound', kind: body.kind === 'iqama' ? 'iqama' : 'alert', volume: body.volume }); return [200, { ok: true, delivered }];
+    case '/api/sound-test': send(clients.app, { type: 'sound', kind: body.kind === 'iqama' ? 'iqama' : 'alert', volume: body.volume, tone: typeof body.tone === 'string' ? body.tone : undefined }); return [200, { ok: true, delivered }];
     default: return [404, { ok: false, error: 'not found' }];
   }
 }
