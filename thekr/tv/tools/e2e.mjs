@@ -82,6 +82,15 @@ try {
   check(await rows() === 11 && (await plan()).length === 11, 'plus adds one text to the day');
   await p.click('.toast [data-a=undo]'); await p.waitForTimeout(400);
   check(await rows() === 10 && await plan() === null, 'undo takes it back');
+  // A slow TV: quick taps all count, and a form opened meanwhile stays open.
+  await p.route('**/api/op', async (r) => { await new Promise((x) => setTimeout(x, 700)); await r.continue(); });
+  for (let k = 0; k < 3; k++) await p.click('[data-a=dayCount][data-v="1"]');
+  await p.click('[data-a=dayAdd]'); await p.fill('#d_q', 'الجار');
+  await p.waitForTimeout(3000);
+  check((await plan() || []).length === 13, 'three quick taps on a slow TV add three texts');
+  check(await p.inputValue('#d_q').catch(() => '') === 'الجار', 'the form opened meanwhile stays open');
+  await p.unroute('**/api/op');
+  await p.click('.sheet [data-a=close]'); await p.click('[data-a=dayAuto]'); await p.waitForTimeout(400);
   await p.click('[data-a=dayAdd]'); await p.waitForTimeout(200);
   await p.fill('#d_q', 'الجار'); await p.click('[data-a=dayFilter][data-v=hadith]');
   const found = await p.locator('.pk:not(.hidden)').count();

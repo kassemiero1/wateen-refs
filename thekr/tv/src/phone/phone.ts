@@ -102,10 +102,12 @@ function serverError(code: string | undefined): string {
 }
 
 async function op(o: ConfigOp, okText = 'تم الحفظ') {
+  const was = S.sheet;
   try {
     const j = await call('/api/op', { op: o });
     S.config = j.config;
     toast(okText);
+    if (S.sheet && S.sheet !== was) return true; // another form was opened while the TV was answering
     if (!(S.sheet && S.sheet.kind === 'viewContent' && (o.op === 'content.show' || o.op === 'content.pin'))) S.sheet = null;
     render();
     return true;
@@ -135,7 +137,13 @@ function openEvents() {
   es.onopen = () => { S.online = true; renderHeaderOnly(); };
   es.onmessage = (e) => {
     let ev: any; try { ev = JSON.parse(e.data); } catch (x) { return; }
-    if (ev.type === 'config' && ev.config) { S.config = saving ? { ...ev.config, display: S.config!.display } : ev.config; if (!S.sheet) render(); }
+    if (ev.type === 'config' && ev.config) { 
+      const mine = S.config; // choices still on their way to the TV stay as tapped
+      S.config = ev.config;
+      if (mine && saving) S.config = { ...S.config!, display: mine.display };
+      if (mine && daysWaiting) S.config = { ...S.config!, dayPlans: mine.dayPlans };
+      if (!S.sheet) render();
+    }
     if (ev.type === 'logout') { session = null; LS.set('session', null); route(); }
   };
   es.onerror = () => { S.online = false; renderHeaderOnly(); };
@@ -261,6 +269,7 @@ function render() {
   else body = tabMore();
   $app().innerHTML = body + nav() + (S.sheet ? renderSheet() : '');
   if (kept) restoreForm(kept);
+  if (S.sheet && S.sheet.kind === 'day') filterDaySheet();
   const newStrip = document.querySelector('.days');
   if (newStrip) newStrip.scrollLeft = stripX;
   window.scrollTo(0, scrollY);
@@ -497,10 +506,33 @@ function filterDaySheet() {
   });
   document.getElementById('d_none')!.classList.toggle('hidden', any);
 }
-async function saveDay(ids: string[] | null, text: string) {
-  const had = S.config!.dayPlans[S.day] || null;
-  const date = S.day;
-  if (await op({ op: 'dayPlan', date, ids }, text)) { undoStep = () => { void op({ op: 'dayPlan', date, ids: had }, 'تم التراجع'); }; toast(text, false, true); }
+let dayQueue: Promise<void> = Promise.resolve();
+let daysWaiting = 0;
+async function saveDay(ids: string[] | null, text: string, date = S.day, undo = true) {
+  const had = S.config!.dayPlans[date] || null;
+  const step = undo ? () => { void saveDay(had, 'تم التراجع', date, false); } : null;
+  // The list changes at once; quick taps in a row each count and are sent in order.
+  const dayPlans = { ...S.config!.dayPlans };
+  if (ids) dayPlans[date] = ids; else delete dayPlans[date];
+  S.config = { ...S.config!, dayPlans };
+  S.sheet = null;
+  render();
+  daysWaiting++;
+  await (dayQueue = dayQueue.then(async () => {
+    try {
+      const j = await call('/api/op', { op: { op: 'dayPlan', date, ids } });
+      if (--daysWaiting) return;
+      S.config = saving ? { ...j.config, display: S.config!.display } : j.config;
+      undoStep = step;
+      toast(text, false, undo);
+    } catch (e) {
+      daysWaiting--;
+      if ((e as Error).message === 'login') return;
+      toast('لم يُحفظ: ' + (e as Error).message, true);
+      await loadAll();
+    }
+    if (!S.sheet) render();
+  }));
 }
 
 /* ---------------- tab: content ---------------- */
@@ -998,7 +1030,7 @@ async function flushDisplay(undo: boolean) {
       const d = waiting;
       waiting = null;
       const j = await call('/api/op', { op: { op: 'display', display: d } });
-      if (!waiting) S.config = j.config;
+      if (!waiting) S.config = daysWaiting ? { ...j.config, dayPlans: S.config!.dayPlans } : j.config;
     }
     toast(undo ? 'تم، وظهر على التلفاز' : 'تم التراجع', false, undo);
   } catch (e) {
@@ -1006,7 +1038,7 @@ async function flushDisplay(undo: boolean) {
     if ((e as Error).message !== 'login') { toast('لم يُحفظ: ' + (e as Error).message, true); await loadAll(); }
   }
   saving = false;
-  render();
+  if (!S.sheet) render();
 }
 /** The display settings with one switch, slider or duration changed. */
 function withSetting(key: string, v: number | boolean): DisplayConfig {
