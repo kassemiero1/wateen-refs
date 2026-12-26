@@ -34,7 +34,7 @@ export function fixFlexGaps(root: HTMLElement) {
       continue;
     }
     const column = cs.flexDirection.indexOf('column') === 0;
-    const gap = parseFloat((cs as any)[column ? 'rowGap' : 'columnGap']) || 0;
+    const gap = gapOf(cs, column);
     const reverse = cs.flexDirection.indexOf('reverse') > 0;
     let side: Side = column ? 'marginTop' : cs.direction === 'rtl' ? 'marginRight' : 'marginLeft';
     if (reverse) side = side === 'marginTop' ? 'marginBottom' : side === 'marginRight' ? 'marginLeft' : 'marginRight';
@@ -51,6 +51,15 @@ export function fixFlexGaps(root: HTMLElement) {
       el.__gapSide = side;
     }
   }
+}
+
+/** Before Chromium 66 `gap` is not even parsed; the Android build repeats it as --gap (row, then column). */
+function gapOf(cs: CSSStyleDeclaration, column: boolean): number {
+  if (typeof (cs as any).rowGap === 'string') return parseFloat((cs as any)[column ? 'rowGap' : 'columnGap']) || 0;
+  const side = parseFloat(cs.getPropertyValue(column ? '--row-gap' : '--column-gap'));
+  if (side >= 0) return side;
+  const both = cs.getPropertyValue('--gap').trim().split(/\s+/);
+  return parseFloat(column ? both[0]! : both[1] || both[0]!) || 0;
 }
 
 function clear(el: Marked) {

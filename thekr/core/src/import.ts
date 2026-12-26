@@ -97,7 +97,7 @@ export function importLibrary(raw: unknown): ImportResult {
     series.push(s);
   }
   // A part that only belongs to a series it is not in would never show.
-  const inSeries = new Set(series.flatMap((s) => s.parts));
+  const inSeries = new Set(([] as string[]).concat(...series.map((s) => s.parts)));
   for (const i of kept) if (i.seriesOnly && !inSeries.has(i.id)) { errors.push(i.id + ': series_only but in no series'); i.seriesOnly = false; }
   return { items: kept, errors, sources, series };
 }

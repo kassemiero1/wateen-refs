@@ -21,6 +21,9 @@ const CONFIG_KEY = 'thekr.config';
 const WEATHER_KEY = 'thekr.weather';
 const SERVICE_URI = 'luna://com.thekr.app.service/';
 const isWebOS = typeof (window as any).PalmServiceBridge !== 'undefined';
+const isAndroid = location.href.indexOf('file:///android_asset/') === 0;
+const hasGrid = typeof CSS !== 'undefined' && CSS.supports('display', 'grid');
+if (!hasGrid) document.documentElement.classList.add('no-grid');
 const params = new URLSearchParams(location.search);
 
 /* ---------------- storage ---------------- */
@@ -432,8 +435,10 @@ function render() {
   if (document.body.className !== themeClass) document.body.className = themeClass;
   applyLook(vc.display.look);
   applyLogo(config.logo, config.logo2, vc.display.look.logoPlacement);
-  if (f.orientation !== orientation) { orientation = f.orientation; fit(); lastFrameKeys = {}; }
-  const layoutClass = 'layout-' + f.layout;
+  const wanted = hasGrid ? f.orientation : 'landscape';
+  if (wanted !== orientation) { orientation = wanted; fit(); lastFrameKeys = {}; }
+  // Engines without CSS grid (before Chromium 57, some Android boxes) can only draw layout أ.
+  const layoutClass = 'layout-' + (hasGrid ? f.layout : 'a');
   const scr = $('screen');
   if (!scr.classList.contains(layoutClass)) {
     scr.className = scr.className.replace(/\blayout-\w+/g, '').trim() + ' ' + layoutClass;
@@ -595,7 +600,7 @@ function menuItems(): Item[] {
     label: 'إنهاء شاشة الصلاة', detail: inPrayer ? '' : 'يعمل أثناء الصلاة', enabled: !!inPrayer, confirm: true,
     run: () => st && st.prayer && doOp({ op: 'override.add', override: { kind: 'endPrayerNow', date: isoDate(st.today.epochDay), prayer: st.prayer, at: now() } }, 'انتهت شاشة الصلاة'),
   });
-  items.push({
+  if (!isAndroid) items.push({
     label: 'جدّدت وضع المطوّر اليوم',
     detail: dm.known ? 'المتبقي ' + daysText(Math.max(0, Math.floor((dm.msLeft || 0) / 86400000)), n) : 'لم يُسجَّل بعد',
     enabled: true, confirm: true,
@@ -606,11 +611,12 @@ function menuItems(): Item[] {
   const nextTheme = themes[(cur + 1) % themes.length]!;
   const themeName = (t: string) => (t === 'auto' ? 'تلقائي (جدار نهارًا، سجّاد ليلًا)' : THEME_NAMES_AR[t as keyof typeof THEME_NAMES_AR]);
   items.push({ label: 'المظهر', detail: themeName(config.display.theme), enabled: true, run: () => doOp({ op: 'display', display: { ...config.display, theme: nextTheme } }, 'المظهر: ' + themeName(nextTheme)) });
-  items.push({
+  // The Android app has no phone panel yet.
+  if (!isAndroid) items.push({
     label: 'إعادة تعيين رمز الجوال', detail: config.system.pinHash ? 'أول جوال يتصل يضع رمزًا جديدًا' : 'لم يُضبط رمز بعد', enabled: connState === 'ok', confirm: true,
     run: () => api('/api/app/reset-pin', {}).then(() => toast('أُلغي الرمز. أول جوال يتصل يضع رمزًا جديدًا'), (e) => toast('تعذّر: ' + e.message)),
   });
-  items.push({
+  if (!isAndroid) items.push({
     label: 'رابط جديد للجوال', detail: 'يُخرج كل الجوالات المتصلة', enabled: connState === 'ok', confirm: true,
     run: () => api('/api/app/new-link', {}).then((j) => { if (conn) conn.url = j.url || conn.url; toast('أُنشئ رابط جديد'); }, (e) => toast('تعذّر: ' + e.message)),
   });
@@ -642,7 +648,7 @@ function diagHtml() {
   const row = (k: string, v: string) => '<tr><td>' + esc(k) + '</td><td>' + v + '</td></tr>';
   const ev = h.recent.slice(-8).reverse().map((e) => esc(new Date(e.at).toISOString().slice(5, 16).replace('T', ' ') + ' UTC  ' + e.type + (e.detail ? ' · ' + e.detail : ''))).join('<br>');
   return '<div class="ov-title">التشخيص والموثوقية</div><div class="ov-diag"><table>' +
-    row('الإصدار', esc(__THEKR_VERSION__) + (isWebOS ? ' · webOS' : ' · معاينة')) +
+    row('الإصدار', esc(__THEKR_VERSION__) + (isWebOS ? ' · webOS' : isAndroid ? ' · Android' : ' · معاينة')) +
     row('الخدمة الخلفية', connState === 'ok' ? 'تعمل' + (conn && conn.node ? ' · Node ' + esc(conn.node) : '') : esc(connState + ' ' + connError)) +
     row('حفظ الإعدادات', h.storageOk ? 'يعمل · نسخة ' + config.rev : 'لا يعمل') +
     row('تشغيلات التطبيق', String(h.launches) + ' · منذ ' + esc(new Date(h.firstLaunch).toISOString().slice(0, 10))) +
@@ -660,7 +666,7 @@ function diagHtml() {
 function renderOverlay() {
   const el = $('overlay');
   const url = conn && conn.url;
-  const side = '<div class="ov-side"><div class="ov-qr">' + (url ? qrSvg(url) : '') + '</div>' +
+  const side = isAndroid ? '' : '<div class="ov-side"><div class="ov-qr">' + (url ? qrSvg(url) : '') + '</div>' +
     (url ? '<div class="ov-url">' + esc(url) + '</div>' : '<div class="ov-hint">' + (connState === 'ok' ? 'التلفاز غير متصل بالشبكة' : 'الخدمة غير متصلة بعد') + '</div>') +
     '<div class="ov-hint">امسح الرمز بكاميرا الجوال وهو على نفس شبكة المسجد. ' + (config.system.pinHash ? 'أدخل الرمز السري.' : 'أول جوال يضع الرمز السري.') + '</div></div>';
   let mainHtml = '';
@@ -680,18 +686,24 @@ function renderOverlay() {
 function openOverlay() { overlayOpen = true; overlayPage = 'menu'; confirmIdx = -1; sel = Math.max(0, menuItems().findIndex((i) => i.enabled)); $('overlay').classList.remove('hidden'); renderOverlay(); }
 function closeOverlay() { overlayOpen = false; $('overlay').classList.add('hidden'); }
 
+/** Back on the remote. Returns false when there was nothing to close (the Android app then offers to leave). */
+function goBack(): boolean {
+  if (overlayOpen) { if (overlayPage === 'diag') { overlayPage = 'menu'; renderOverlay(); } else closeOverlay(); return true; }
+  if (demo) { endDemo(); return true; }
+  return false;
+}
+
 document.addEventListener('keydown', (e) => {
   unlockAudio();
   const k = e.keyCode;
   const BACK = k === 461 || k === 27 || k === 8;
   const OK = k === 13;
-  if (!overlayOpen && demo && BACK) { endDemo(); e.preventDefault(); return; }
+  if (BACK && goBack()) { e.preventDefault(); return; }
   if (!overlayOpen) {
     if (OK || k === 38 || k === 40) { openOverlay(); e.preventDefault(); }
     return;
   }
   e.preventDefault();
-  if (BACK) { if (overlayPage === 'diag') { overlayPage = 'menu'; renderOverlay(); } else closeOverlay(); return; }
   if (overlayPage !== 'menu') return;
   const items = menuItems();
   if (k === 38) { sel = (sel + items.length - 1) % items.length; confirmIdx = -1; }
@@ -723,7 +735,7 @@ function boot() {
   if (!storage) addEvent(health, { at: Date.now(), type: 'storageError', detail: 'localStorage unavailable' });
   unlockAudio();
   loop();
-  connect();
+  if (!isAndroid) connect();
   refreshWeather();
   setInterval(refreshWeather, 30 * 60 * 1000);
   setInterval(healthTick, 10000);
@@ -737,7 +749,7 @@ function boot() {
 }
 
 // Exposed for automated screenshot tests in a desktop browser.
-(window as any).__thekr = { soundLog, unlockAudio, runDemo: (s: DemoScenario) => runDemo(s, {}), get demo() { return demo; }, setNowOffset: (ms: number) => { config.system.clockOffsetMs = ms; lastFrameKeys = {}; render(); }, render, get config() { return config; }, set config(c: ThekrConfig) { saveConfig(c); render(); } };
+(window as any).__thekr = { back: goBack, soundLog, unlockAudio, runDemo: (s: DemoScenario) => runDemo(s, {}), get demo() { return demo; }, setNowOffset: (ms: number) => { config.system.clockOffsetMs = ms; lastFrameKeys = {}; render(); }, render, get config() { return config; }, set config(c: ThekrConfig) { saveConfig(c); render(); } };
 void PRAYER_IDS; void publicConfig; void digits; void todayIso;
 
 document.addEventListener('DOMContentLoaded', boot);

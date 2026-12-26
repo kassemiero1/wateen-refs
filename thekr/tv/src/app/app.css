@@ -411,3 +411,7 @@ main { flex: 1; min-width: 0; background: var(--panel); border: 1px solid var(--
 .old-tv #screen.layout-v5 main { min-width: calc(100% - 40px); }
 /* An absolute box in a grid still fills its grid area. */
 .old-tv #screen.layout-c .tiles, .old-tv #screen.layout-c main { position: absolute; top: 0; right: 0; bottom: 0; left: 0; width: auto; min-width: 0; }
+
+/* No CSS grid at all (class set in main.ts): rows of equal boxes instead. */
+.no-grid .tiles, .no-grid .grid3, .no-grid .grid4 { display: flex; }
+.no-grid .tiles > *, .no-grid .grid3 > *, .no-grid .grid4 > * { flex: 1 1 0; min-width: 0; }
