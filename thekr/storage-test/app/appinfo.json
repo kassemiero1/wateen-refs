@@ -1,0 +1,12 @@
+{
+  "id": "com.thekr.storagetest",
+  "version": "1.0.0",
+  "vendor": "Thekr",
+  "type": "web",
+  "main": "index.html",
+  "title": "Thekr Storage Test",
+  "icon": "icon.png",
+  "largeIcon": "largeIcon.png",
+  "resolution": "1920x1080",
+  "requiredACG": []
+}

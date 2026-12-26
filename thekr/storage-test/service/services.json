@@ -1,0 +1,7 @@
+{
+  "id": "com.thekr.storagetest.service",
+  "description": "Thekr storage test service",
+  "services": [
+    { "name": "com.thekr.storagetest.service", "description": "Reads and writes test markers" }
+  ]
+}
