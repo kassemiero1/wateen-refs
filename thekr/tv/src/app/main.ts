@@ -2,6 +2,7 @@
 // settings. The bundled service adds the phone panel; if the service is down the
 // screen keeps running and reconnects in the background.
 
+import { fixFlexGaps } from './flexgap.js';
 import {
   PRAYER_NAMES_AR, delayTarget, iqamaDelay, applyOp, devModeStatus, validateDisplay, isoDate, localEpochDay, publicConfig, THEME_IDS, THEME_NAMES_AR, upgradeConfig, PRAYER_IDS,
   type ConfigOp, type ThekrConfig,
@@ -234,8 +235,11 @@ const $ = (id: string) => document.getElementById(id)!;
 let lastFrameKeys: Record<string, string> = {};
 let lastFrame: Frame | null = null;
 
+/** Set when boxes changed, so older TVs need their spacing worked out again. */
+let gapsDirty = true;
 function setText(id: string, v: string) {
   if (lastFrameKeys['t:' + id] === v) return;
+  if (!lastFrameKeys['t:' + id] || !v) gapsDirty = true; // an empty line may appear or disappear
   lastFrameKeys['t:' + id] = v;
   $(id).textContent = v;
 }
@@ -243,6 +247,7 @@ function setHtml(id: string, key: string, html: string, fade = false) {
   if (lastFrameKeys['h:' + id] === key) return;
   const first = lastFrameKeys['h:' + id] === undefined;
   lastFrameKeys['h:' + id] = key;
+  gapsDirty = true;
   const el = $(id);
   if (fade && !first) {
     el.classList.add('fade');
@@ -352,6 +357,7 @@ function applyLogo(logo: string | null | undefined, logo2: string | null | undef
 
 /** Shrinks long religious texts step by step until the centre panel no longer overflows. */
 function fitText(box: HTMLElement) {
+  fixFlexGaps(box);
   if (box.id !== 'mainInner') { fitOnce(box); return; }
   const scr = $('screen');
   scr.classList.remove('tight');
@@ -369,7 +375,9 @@ function fitText(box: HTMLElement) {
 function fitOnce(box: HTMLElement): boolean {
   const main = Array.prototype.slice.call(box.querySelectorAll('.approved-text, .adhan-note-t')) as HTMLElement[];
   const expl = Array.prototype.slice.call(box.querySelectorAll('.fawaid-t')) as HTMLElement[];
-  const over = () => box.scrollHeight > box.clientHeight + 2;
+  // A centred block that got squeezed spills out without growing the panel's scroll height.
+  const stacks = Array.prototype.slice.call(box.querySelectorAll('.center-stack')) as HTMLElement[];
+  const over = () => box.scrollHeight > box.clientHeight + 2 || stacks.some((s) => s.scrollHeight > s.clientHeight + 8);
   if (!main.length && !expl.length) return shrinkAll(box, over);
   const size = (t: HTMLElement) => parseFloat(getComputedStyle(t).fontSize) || 40;
   // The explanation gives way first; the text itself shrinks only if still needed.
@@ -395,7 +403,7 @@ function fitOnce(box: HTMLElement): boolean {
 function shrinkAll(box: HTMLElement, over: () => boolean): boolean {
   const kids = Array.prototype.slice.call(box.children) as HTMLElement[];
   let zoomed = false;
-  for (let z = 0.94; z >= 0.6 && over(); z -= 0.06) { zoomed = true; for (const k of kids) (k.style as any).zoom = String(z.toFixed(2)); }
+  for (let z = 0.94; z >= 0.6 && over(); z -= 0.06) { zoomed = true; for (const k of kids) (k.style as any).zoom = String(z.toFixed(2)); fixFlexGaps(box); }
   return zoomed;
 }
 
@@ -431,6 +439,7 @@ function render() {
     scr.className = scr.className.replace(/\blayout-\w+/g, '').trim() + ' ' + layoutClass;
     lastFrameKeys = {};
   }
+  if (scr.classList.contains('no-next') !== f.hideNext) gapsDirty = true;
   scr.classList.toggle('no-next', f.hideNext);
   setText('mosqueName', config.mosque.name);
   setText('mosqueSub', config.mosque.subtitle);
@@ -450,6 +459,8 @@ function render() {
   $('screen').style.setProperty('--np', f.nextProgress.toFixed(4));
   const six = !config.display.showLastThird;
   $('tiles').classList.toggle('six', six);
+  scr.classList.toggle('no-note', !f.sideNoteHtml);
+  if (gapsDirty) { gapsDirty = false; fixFlexGaps($('stage')); }
   // Main panel: content changes fade; live countdowns inside update in place.
   const mainKeyBase = f.mainKey.replace(/:\d{10,}$/, '');
   if (lastFrameKeys['h:mainInner'] !== mainKeyBase) setHtml('mainInner', mainKeyBase, f.mainHtml, true);
@@ -663,7 +674,7 @@ function renderOverlay() {
       '<div class="ov-small">الأسهم للتنقل · OK للاختيار · رجوع للإغلاق</div>';
   }
   const html = '<div class="ov">' + side + '<div class="ov-main">' + mainHtml + '</div></div>';
-  if (lastFrameKeys['overlay'] !== html) { lastFrameKeys['overlay'] = html; el.innerHTML = html; }
+  if (lastFrameKeys['overlay'] !== html) { lastFrameKeys['overlay'] = html; el.innerHTML = html; fixFlexGaps(el); }
 }
 
 function openOverlay() { overlayOpen = true; overlayPage = 'menu'; confirmIdx = -1; sel = Math.max(0, menuItems().findIndex((i) => i.enabled)); $('overlay').classList.remove('hidden'); renderOverlay(); }

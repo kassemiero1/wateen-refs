@@ -40,3 +40,13 @@ fs.mkdirSync(path.join(root, 'dist/laptop'), { recursive: true });
 const out = path.join(root, 'dist/laptop/Thekr.html');
 fs.writeFileSync(out, html);
 console.log('built ' + out + ' (' + (html.length / 1e6).toFixed(1) + ' MB)');
+
+// The TV screen alone in one file, for a TV's own web browser (no phone panel, no service).
+// `node tools/build-laptop.mjs "<mosque name>"` starts it with that name.
+const name = process.argv[2];
+const start = '<script>try{if(!localStorage.getItem("thekr.config"))localStorage.setItem("thekr.config",' +
+  script(JSON.stringify(JSON.stringify({ version: 1, rev: 1, mosque: { name, subtitle: '' } }))) + ')}catch(e){}</script>';
+let solo = tv.replace(install, () => (name ? start : '')).replace('/*FONTS*/', () => fonts);
+const soloOut = path.join(root, 'dist/laptop/Thekr-TV.html');
+fs.writeFileSync(soloOut, solo);
+console.log('built ' + soloOut + ' (' + (solo.length / 1e6).toFixed(1) + ' MB)');

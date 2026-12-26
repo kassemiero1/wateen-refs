@@ -21,8 +21,8 @@ await esbuild.build({ entryPoints: [path.join(root, 'src/app/main.ts')], bundle:
 // Phone panel: Safari 12+ / Chrome on Android.
 await esbuild.build({ entryPoints: [path.join(root, 'src/phone/phone.ts')], bundle: true, format: 'iife', target: ['es2018', 'safari12'], outfile: path.join(pubDir, 'phone.js'), define, legalComments: 'eof', logLevel: 'warning' });
 // Service: CommonJS for the TV's Node; 'webos-service' is provided by the TV.
-await esbuild.build({ entryPoints: [path.join(root, 'src/service/main.ts')], bundle: true, platform: 'node', format: 'cjs', target: ['node12'], outfile: path.join(svcDir, 'service.js'), external: ['webos-service'], define, legalComments: 'eof', logLevel: 'warning' });
-await esbuild.build({ entryPoints: [path.join(root, 'src/service/preview.ts')], bundle: true, platform: 'node', format: 'cjs', target: ['node12'], outfile: path.join(svcDir, 'preview.js'), define, logLevel: 'warning' });
+await esbuild.build({ entryPoints: [path.join(root, 'src/service/main.ts')], bundle: true, platform: 'node', format: 'cjs', target: ['node8'], outfile: path.join(svcDir, 'service.js'), external: ['webos-service'], define, legalComments: 'eof', logLevel: 'warning' });
+await esbuild.build({ entryPoints: [path.join(root, 'src/service/preview.ts')], bundle: true, platform: 'node', format: 'cjs', target: ['node8'], outfile: path.join(svcDir, 'preview.js'), define, logLevel: 'warning' });
 
 const copy = (from, to) => { fs.mkdirSync(path.dirname(to), { recursive: true }); fs.copyFileSync(from, to); };
 copy(path.join(root, 'src/app/index.html'), path.join(appDir, 'index.html'));

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { activeOccasions, adhanTexts, contentGroups, defaultSchedulePrefs, pickContent, postPrayerAdhkar, type PickContext } from '../src/scheduler.js';
+import { activeOccasions, adhanTexts, contentGroups, defaultSchedulePrefs, pickContent, postPrayerAdhkar, sortStable, type PickContext } from '../src/scheduler.js';
 import { importLibrary } from '../src/import.js';
 import { buildDaySchedule } from '../src/schedule.js';
 import { defaultSettings } from '../src/settings.js';
@@ -182,4 +182,14 @@ test('question and answer: question before the next prayer, answer after the pra
   const after = at(R(2026, 12, 16, 13, 0)); // after Dhuhr iqama
   const ans = after.find((x) => x.id.startsWith('qa-a:'))!;
   assert.equal('Q' + ans.id.split(':')[1]!.slice(1) + '?', q.text, 'the answer after Dhuhr belongs to the question shown before it');
+});
+
+test('sorting keeps equal items in order, even where Array.sort does not', () => {
+  const list = Array.from({ length: 40 }, (_, at) => ({ at, p: at % 3 }));
+  const native = Array.prototype.sort;
+  // Like older engines: equal items come back in another order.
+  Array.prototype.sort = function (this: unknown[], cmp?: (a: any, b: any) => number) { this.reverse(); return native.call(this, cmp); } as any;
+  let out: { at: number; p: number }[];
+  try { out = sortStable(list, (a, b) => a.p - b.p); } finally { Array.prototype.sort = native; }
+  assert.deepEqual(out.map((x) => x.at), [0, 1, 2].flatMap((p) => list.filter((x) => x.p === p).map((x) => x.at)));
 });

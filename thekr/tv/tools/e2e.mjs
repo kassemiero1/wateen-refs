@@ -1,5 +1,6 @@
 // End-to-end check in a headless browser: preview service + TV app + phone panel.
 // Sets a PIN on the phone, makes changes, and checks they reach the TV screen.
+// THEKR_NODE=<path to an older node> runs the service the way older TVs do.
 import { createRequire } from 'node:module';
 import { spawn } from 'node:child_process';
 import path from 'node:path';
@@ -11,7 +12,7 @@ const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const out = path.join(root, 'test/output');
 fs.mkdirSync(out, { recursive: true });
 
-const svc = spawn(process.execPath, [path.join(root, 'dist/service/preview.js')], { env: { ...process.env, THEKR_HOST: '127.0.0.1' }, stdio: 'pipe' });
+const svc = spawn(process.env.THEKR_NODE || process.execPath, [path.join(root, 'dist/service/preview.js')], { env: { ...process.env, THEKR_HOST: '127.0.0.1' }, stdio: 'pipe' });
 await new Promise((r) => svc.stdout.once('data', r));
 const base = 'http://127.0.0.1:8730';
 let fails = 0;

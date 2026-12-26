@@ -93,6 +93,14 @@ function byPriority(a: ContentItem, b: ContentItem) {
   return (a.priority || 2) - (b.priority || 2);
 }
 
+/** A sorted copy that keeps equal items in order. Array.sort does not promise that before
+    Chromium 70 (webOS 5), and two TVs in one mosque must pick the same text. */
+export function sortStable<T>(list: readonly T[], compare: (a: T, b: T) => number): T[] {
+  return list.map((item, at) => ({ item, at }))
+    .sort((a, b) => compare(a.item, b.item) || a.at - b.at)
+    .map((x) => x.item);
+}
+
 export interface PickContext {
   settings: Settings;
   prefs: SchedulePrefs;
@@ -184,13 +192,13 @@ export function contentGroups(all: readonly ContentItem[], ctx: PickContext, ser
     .filter((i) => !(i.category === 'days'));
 
   if (!prefs.auto) {
-    return base.length ? [{ key: 'all', items: base.slice().sort(byPriority), weight: 1 }] : [];
+    return base.length ? [{ key: 'all', items: sortStable(base, byPriority), weight: 1 }] : [];
   }
   const occ = activeOccasions(ctx.settings, prefs, ctx.today, ctx.hijri, ctx.now);
   const groups: Group[] = [];
   const used = new Set<string>();
   const add = (key: string, items: ContentItem[], weight: number) => {
-    const fresh = items.filter((i) => !used.has(i.id)).sort(byPriority);
+    const fresh = sortStable(items.filter((i) => !used.has(i.id)), byPriority);
     fresh.forEach((i) => used.add(i.id));
     if (fresh.length) groups.push({ key, items: fresh, weight });
   };
@@ -233,7 +241,7 @@ function periodGroups(groups: Group[], prefs: SchedulePrefs, epochDay: number): 
 export function linkedTafsir(all: readonly ContentItem[], item: ContentItem, prefs: SchedulePrefs): ContentItem[] {
   if (prefs.categoriesOff.includes('tafsir') || prefs.tafsir === 'none') return [];
   const list = all.filter((x) => x.forId === item.id && x.status === 'active');
-  if (prefs.tafsir === 'auto') return list.slice().sort((a, b) => a.text.length - b.text.length).slice(0, 1);
+  if (prefs.tafsir === 'auto') return sortStable(list, (a, b) => a.text.length - b.text.length).slice(0, 1);
   return list.filter((x) => (x.book || 'sadi') === prefs.tafsir).slice(0, 1);
 }
 
@@ -283,10 +291,10 @@ export function postPrayerAdhkar(all: readonly ContentItem[], prayer: PrayerId |
 /** Texts for the wait between adhan and iqama (occasion 'before_iqama'): prayer manners and virtues. */
 export function waitTexts(all: readonly ContentItem[], ctx: { hijriMonth: number; today: string; categoriesOff: ContentCategory[] }): ContentItem[] {
   const off = new Set(ctx.categoriesOff);
-  return displayableContent(all, undefined, { hijriMonth: ctx.hijriMonth, today: ctx.today })
+  const items = displayableContent(all, undefined, { hijriMonth: ctx.hijriMonth, today: ctx.today })
     .filter((i) => !(i.category && off.has(i.category)))
-    .filter((i) => !!i.occasions && i.occasions.includes('before_iqama'))
-    .sort(byPriority);
+    .filter((i) => !!i.occasions && i.occasions.includes('before_iqama'));
+  return sortStable(items, byPriority);
 }
 
 /** Texts for the adhan screen (occasion 'adhan'). */

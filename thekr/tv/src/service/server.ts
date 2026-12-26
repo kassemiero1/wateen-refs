@@ -9,6 +9,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import * as crypto from 'crypto';
+import { URL } from 'url'; // not a global before Node 10 (webOS 5 and 6)
 import {
   applyOp, computeState, defaultConfig, devModeStatus, publicConfig, upgradeConfig, validateConfig,
   type ConfigOp, type ThekrConfig,
@@ -34,6 +35,13 @@ export interface ServiceOptions {
 }
 
 interface HealthReport { at: number; [k: string]: unknown }
+
+/** Like mkdir -p; Node 8 (webOS 5 and 6) has no `recursive` option. */
+function mkdirs(dir: string) {
+  if (fs.existsSync(dir)) return;
+  mkdirs(path.dirname(dir));
+  fs.mkdirSync(dir);
+}
 
 export function createThekrService(opts: ServiceOptions) {
   const log = opts.log || ((l: string) => console.log('[thekr] ' + l));
@@ -79,7 +87,7 @@ export function createThekrService(opts: ServiceOptions) {
     let err: string | null = null;
     for (const file of backupFiles) {
       try {
-        fs.mkdirSync(path.dirname(file), { recursive: true });
+        mkdirs(path.dirname(file));
         fs.writeFileSync(file + '.tmp', JSON.stringify(state.config));
         fs.renameSync(file + '.tmp', file);
         okAt.push(file);

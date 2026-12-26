@@ -99,13 +99,13 @@ main { flex: 1; min-width: 0; background: var(--panel); border: 1px solid var(--
 .tile-sub { font-size: 20px; color: var(--muted); }
 .tile.next .tile-sub, .tile.now .tile-sub { color: var(--on-accent); }
 
-.prayer-screen { position: absolute; inset: 0; background: #120E0C; color: #8C7D70; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px; transition: opacity 1.2s; }
+.prayer-screen { position: absolute; top: 0; right: 0; bottom: 0; left: 0; background: #120E0C; color: #8C7D70; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px; transition: opacity 1.2s; }
 .prayer-clock { font-size: 120px; font-weight: 300; }
 .prayer-label { font-size: 40px; }
 .hidden { display: none !important; }
 
 /* Remote control overlay */
-.overlay { position: absolute; inset: 0; background: rgba(10, 8, 7, .72); display: flex; align-items: center; justify-content: center; }
+.overlay { position: absolute; top: 0; right: 0; bottom: 0; left: 0; background: rgba(10, 8, 7, .72); display: flex; align-items: center; justify-content: center; }
 .ov { width: 1500px; max-height: 960px; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 30px; padding: 40px 48px; display: flex; gap: 48px; box-sizing: border-box; }
 .ov-side { width: 420px; display: flex; flex-direction: column; align-items: center; gap: 16px; text-align: center; }
 .ov-qr { width: 360px; height: 360px; background: #fff; border-radius: 20px; padding: 14px; box-sizing: border-box; }
@@ -231,7 +231,7 @@ main { flex: 1; min-width: 0; background: var(--panel); border: 1px solid var(--
 /* د · الساعة الكبيرة: a large clock in the middle, the text in a wide strip under it. */
 #screen.layout-d { gap: 14px 28px; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto auto auto minmax(0, 1fr) auto auto;
   grid-template-areas: "name name" "clock clock" "next note" "main main" "band band" "tiles tiles"; padding-top: 28px; padding-bottom: 26px; }
-#screen.layout-d:has(.side-note:empty) .next-card { grid-column: 1 / -1; }
+#screen.layout-d.no-note .next-card { grid-column: 1 / -1; }
 .layout-d .mosque-name { font-size: 34px; }
 .layout-d .clock-box { border: 0; padding: 0; gap: 0; }
 .layout-d .clock .hm { font-size: 180px; line-height: 1; }
@@ -372,8 +372,8 @@ main { flex: 1; min-width: 0; background: var(--panel); border: 1px solid var(--
 /* عمودي ٦ · العدّ التنازلي */
 #screen.layout-v6 { grid-template-rows: auto auto auto auto auto minmax(0, 1fr); grid-template-areas: "name" "next" "clock" "tiles" "note" "main"; gap: 16px; }
 .layout-v6 .next-card { position: relative; justify-self: center; width: 440px; height: 440px; padding: 0; border: 0; border-radius: 50%;
-  background: conic-gradient(var(--accent) calc(var(--np, 0) * 1turn), var(--line) 0); flex-direction: column; justify-content: center; gap: 8px; }
-.layout-v6 .next-card::before { content: ''; position: absolute; inset: 16px; border-radius: 50%; background: var(--bg); }
+  background: var(--line); background: conic-gradient(var(--accent) calc(var(--np, 0) * 1turn), var(--line) 0); flex-direction: column; justify-content: center; gap: 8px; }
+.layout-v6 .next-card::before { content: ''; position: absolute; top: 16px; right: 16px; bottom: 16px; left: 16px; border-radius: 50%; background: var(--bg); }
 .layout-v6 .next-a, .layout-v6 .next-b { position: relative; align-items: center; }
 .layout-v6 .next-count { font-size: 76px; }
 .layout-v6 .clock-box { flex-direction: row; justify-content: center; gap: 22px; align-items: baseline; }
@@ -402,3 +402,12 @@ main { flex: 1; min-width: 0; background: var(--panel); border: 1px solid var(--
 
 /* During the iqama countdown the centre panel shows the time left, so the side card would repeat it. */
 #screen.no-next .next-card { display: none; }
+
+/* Older webOS engines (class set in flexgap.ts) let boxes that span several grid tracks
+   widen the small ones. Take their content out of the track sizes; they still fill their area. */
+.old-tv #screen:not(.layout-a) main, .old-tv #screen:not(.layout-a) .side-note, .old-tv #screen:not(.layout-a) .band,
+.old-tv #screen:not(.layout-a) .board, .old-tv #screen:not(.layout-a):not(.layout-c) .tiles { width: 0; min-width: 100%; box-sizing: border-box; }
+.old-tv #screen.layout-v4 .mosque, .old-tv #screen.layout-v5 .mosque { width: 0; min-width: 100%; }
+.old-tv #screen.layout-v5 main { min-width: calc(100% - 40px); }
+/* An absolute box in a grid still fills its grid area. */
+.old-tv #screen.layout-c .tiles, .old-tv #screen.layout-c main { position: absolute; top: 0; right: 0; bottom: 0; left: 0; width: auto; min-width: 0; }
