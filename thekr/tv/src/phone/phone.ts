@@ -4,10 +4,11 @@
 
 import {
   IQAMA_TONES, IQAMA_TONE_NAMES_AR, allContent, backupConfig, defaultLook, iqamaDelay, TEXT_FONTS, TEXT_FONT_NAMES_AR, LAYOUTS, LAYOUT_NAMES_AR, PORTRAIT_LAYOUTS, DAY_CARD_IDS, DAY_CARD_NAMES_AR, defaultDayReminders, buildDaySchedule, CATEGORY_NAMES_AR, OCCASION_NAMES_AR, OCCASIONS, CONTENT_CATEGORIES, TAFSIR_CHOICES, TAFSIR_NAMES_AR, computeState, HIJRI_MONTHS_AR, devModeStatus, isoDate, localEpochDay, PRAYER_IDS, PRAYER_NAMES_AR,
-  THEME_IDS, THEME_NAMES_AR, validateSettings,
-  type Announcement, type ConfigOp, type Lesson, type ContentCategory, type ContentItem, type TextFont, type ContentKind, type Occasion, type DisplayConfig, type PrayerId, type LayoutId, type LookConfig, type DayCardId, type IqamaTone,
+  MAX_DAY_TEXTS, dayChoices, dayTexts, timedTexts, THEME_IDS, THEME_NAMES_AR, layoutFor, themeFor, validateSettings,
+  type Announcement, type ConfigOp, type Lesson, type ContentCategory, type ContentItem, type TextFont, type ContentKind, type Occasion, type DisplayConfig, type PrayerId, type LayoutId, type LookConfig, type DayCardId, type IqamaTone, type ThemeId,
   type Settings, type ThekrConfig,
 } from '../../../core/src/index.js';
+import { tvPicture } from './pictures.js';
 import { countdown, daysText, digits, esc, gregText, hijriText, localParts, timeText } from '../shared/format.js';
 
 declare const __THEKR_VERSION__: string;
@@ -23,25 +24,32 @@ const pair = LS.get('pair');
 let session = LS.get('session');
 
 type Tab = 'today' | 'ann' | 'content' | 'prayer' | 'more';
+/** The pages behind «المزيد»; '' is its list. */
+type Page = '' | 'colors' | 'clock' | 'layout' | 'text' | 'mosque' | 'sound' | 'place' | 'try' | 'time' | 'backup' | 'health' | 'security';
 const S = {
   tab: (LS.get('tab') as Tab) || 'today',
+  page: '' as Page,
+  lib: 'day' as 'day' | 'all' | 'rules',
+  /** The day shown in «نصوص كل يوم», YYYY-MM-DD. */
+  day: '',
   config: null as ThekrConfig | null,
   status: null as any,
   online: false,
   serverSkewMs: 0,
-  sheet: null as null | { kind: string; data?: any },
+  sheet: null as null | { kind: string; data?: any; day?: string; swap?: number | null },
   loginError: '',
   pinSet: true,
   helloError: '',
 };
 
 const $app = () => document.getElementById('app')!;
-function toast(text: string, err = false) {
+function toast(text: string, err = false, undo = false) {
   const el = document.getElementById('toast')!;
   el.textContent = text;
   el.className = 'toast' + (err ? ' err' : '');
+  if (undo) el.insertAdjacentHTML('beforeend', '<button data-a="undo">تراجع</button>');
   clearTimeout((toast as any).t);
-  (toast as any).t = setTimeout(() => el.classList.add('hidden'), 3500);
+  (toast as any).t = setTimeout(() => el.classList.add('hidden'), undo ? 7000 : 3500);
 }
 
 /* ---------------- API ---------------- */
@@ -127,7 +135,7 @@ function openEvents() {
   es.onopen = () => { S.online = true; renderHeaderOnly(); };
   es.onmessage = (e) => {
     let ev: any; try { ev = JSON.parse(e.data); } catch (x) { return; }
-    if (ev.type === 'config' && ev.config) { S.config = ev.config; if (!S.sheet) render(); }
+    if (ev.type === 'config' && ev.config) { S.config = saving ? { ...ev.config, display: S.config!.display } : ev.config; if (!S.sheet) render(); }
     if (ev.type === 'logout') { session = null; LS.set('session', null); route(); }
   };
   es.onerror = () => { S.online = false; renderHeaderOnly(); };
@@ -221,7 +229,7 @@ async function doLogin(setup: boolean) {
 function header(title: string, kicker?: string) {
   const c = S.config!;
   const skew = Math.abs(S.serverSkewMs + c.system.clockOffsetMs);
-  return '<header class="top"><div class="top-row"><div><div class="kicker">' + esc(kicker || 'لوحة التحكم') + '</div><h1>' + esc(title) + '</h1></div>' +
+  return '<header class="top"><div class="top-row"><div>' + (S.tab === 'more' && S.page ? '<button class="back" data-a="back">' + icon('<path d="M9 5l7 7-7 7"/>') + 'المزيد</button>' : '<div class="kicker">' + esc(kicker || 'لوحة التحكم') + '</div>') + '<h1>' + esc(title) + '</h1></div>' +
     '<span id="pill" class="pill ' + (S.online ? 'ok' : 'down') + '"><i></i>' + (S.online ? 'متصل بالشاشة' : 'غير متصل') + '</span></div>' +
     '<div class="meta" id="meta">وقت الشاشة <span class="num">' + tt(tvNow()) + '</span> · ' + (skew < 60000 ? 'مطابق لجوالك' : 'يختلف عن جوالك') + '</div></header>';
 }
@@ -240,12 +248,11 @@ function render() {
   if (!session) { renderLogin(); return; }
   if (!S.config) { $app().innerHTML = '<div class="center"><div class="card warn"><h2>جارٍ الاتصال بالشاشة…</h2><p>إذا طال الانتظار فتأكد أن الجوال على شبكة المسجد.</p><button class="btn primary" data-a="retry">إعادة المحاولة</button></div></div>'; return; }
   const scrollY = window.scrollY;
+  const strip = document.querySelector('.days');
+  const stripX = strip ? strip.scrollLeft : 0;
   // Keep what was typed in an open form when the page redraws (e.g. after
   // switching to another app to copy a text and coming back).
   const kept = S.sheet ? saveForm() : null;
-  // Unsaved display and logo choices (being previewed on the TV) must survive a redraw,
-  // e.g. when a new config or a layout change arrives while the manager is still choosing.
-  const look = lookDirty && S.tab === 'more' ? saveLookFields() : null;
   let body = '';
   if (S.tab === 'today') body = tabToday();
   else if (S.tab === 'ann') body = tabAnn();
@@ -254,26 +261,9 @@ function render() {
   else body = tabMore();
   $app().innerHTML = body + nav() + (S.sheet ? renderSheet() : '');
   if (kept) restoreForm(kept);
-  if (look) restoreLookFields(look);
+  const newStrip = document.querySelector('.days');
+  if (newStrip) newStrip.scrollLeft = stripX;
   window.scrollTo(0, scrollY);
-}
-
-let lookDirty = false;
-function lookFields(): HTMLInputElement[] {
-  return Array.prototype.slice.call(document.querySelectorAll('[id^="lk_"], input[name=lk_font], #d_rot'));
-}
-function saveLookFields(): { id: string; val: string; on: boolean }[] {
-  return lookFields().map((el) => ({ id: el.id || el.name + ':' + el.value, val: el.value, on: !!el.checked }));
-}
-function restoreLookFields(snap: { id: string; val: string; on: boolean }[]) {
-  for (const el of lookFields()) {
-    const s = snap.find((x) => x.id === (el.id || el.name + ':' + el.value));
-    if (!s) continue;
-    if (el.type === 'checkbox' || el.type === 'radio') el.checked = s.on;
-    else el.value = s.val;
-    const pct = el.getAttribute('data-pct');
-    if (pct) { const o = document.getElementById(pct); if (o) o.textContent = digits(el.value, N()) + '٪'; }
-  }
 }
 
 type FormSnap = { key: string; val: string; on: boolean }[];
@@ -424,6 +414,95 @@ function tabAnn() {
 
 const WEEKDAYS_AR = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
 
+/* ---------------- one day's texts ---------------- */
+const DAYS_AHEAD = 14;
+/** Undefined for days beyond the calendar table. */
+function dayTextsOf(date: string) {
+  const c = S.config!;
+  const day = buildDaySchedule(c.settings, epochDayOf(date));
+  return { day, ...dayTexts(allContent(c), day, c.contentPrefs, c.dayPlans) };
+}
+const epochDayOf = (date: string) => Math.round(Date.parse(date + 'T00:00:00Z') / 86400000);
+const isRef = (i: ContentItem) => (i.kind === 'ayah' ? 'ayah' : i.kind === 'hadith' ? 'hadith' : 'other');
+const snippet = (t: string, n = 110) => (t.length > n ? t.slice(0, n).replace(/\s+\S*$/, '') + '…' : t);
+
+/** «٦ أحاديث، ٣ آيات، نص آخر» in a manager's words. */
+function countText(items: ContentItem[]): string {
+  const h = items.filter((i) => isRef(i) === 'hadith').length;
+  const a = items.filter((i) => isRef(i) === 'ayah').length;
+  const rest = items.length - h - a;
+  const say = (n: number, one: string, two: string, few: string, more: string) => (n === 0 ? '' : n === 1 ? one : n === 2 ? two : digits(n, N()) + ' ' + (n <= 10 ? few : more));
+  return [say(h, 'حديث واحد', 'حديثان', 'أحاديث', 'حديثًا'), say(a, 'آية واحدة', 'آيتان', 'آيات', 'آية'), say(rest, 'نص آخر', 'نصّان آخران', 'نصوص أخرى', 'نصًا آخر')].filter(Boolean).join('، ');
+}
+
+function dayRow(i: ContentItem, k: number, last: boolean) {
+  return '<div class="dt"><button class="grow" data-a="viewContent" data-id="' + esc(i.id) + '"><span class="d"><b class="kind ' + isRef(i) + '">' + KIND_AR[i.kind] + '</b> ' + esc(i.seriesId ? i.title || '' : i.source) + '</span><span class="amiri">' + esc(snippet(i.text)) + '</span></button>' +
+    '<div class="acts"><button data-a="daySwap" data-v="' + k + '">تبديل</button><button data-a="dayRemove" data-v="' + k + '"' + (last ? ' disabled' : '') + '>إزالة</button></div></div>';
+}
+
+function pageDay() {
+  const c = S.config!;
+  const n = N();
+  const today = localEpochDay(tvNow(), OFF());
+  if (epochDayOf(S.day || '') < today || !S.day) S.day = isoDate(today);
+  const chips = Array.from({ length: DAYS_AHEAD }, (_, k) => {
+    const e = today + k;
+    const iso = isoDate(e);
+    return '<button data-a="pickDay" data-v="' + iso + '" aria-pressed="' + (iso === S.day) + '"' + (c.dayPlans[iso] ? ' class="edited"' : '') + '><span>' + (k === 0 ? 'اليوم' : k === 1 ? 'غدًا' : WEEKDAYS_AR[(e + 4) % 7]) + '</span><b>' + digits(Number(iso.slice(8)), n) + '</b></button>';
+  }).join('');
+  if (c.contentPrefs.rotation === 'continuous') {
+    return '<section class="s"><div class="card warn"><h2>لا توجد قائمة لكل يوم الآن</h2><p>التلفاز يعرض كل نصوص المكتبة بالتناوب. اجعل لكل يوم قائمة قصيرة من الأحاديث والآيات تراها هنا وتغيّرها.</p><button class="btn primary" data-a="dailyOn">اجعل لكل يوم قائمة</button></div></section>';
+  }
+  const { day, items, edited } = dayTextsOf(S.day);
+  const noon = day.prayers.dhuhr.adhan;
+  const timed = timedTexts(allContent(c), c.settings, c.contentPrefs, day);
+  return '<section class="s"><div class="days">' + chips + '</div>' +
+    '<div class="dayhead"><div class="grow"><h2>' + esc(gregText(noon, OFF(), n)) + '</h2><span class="d">' + (edited ? 'قائمة اخترتها أنت لهذا اليوم' : 'اختارها ذكر تلقائيًا. غيّر ما تشاء') + '</span></div></div>' +
+    '<div class="card flush"><div class="step"><span class="grow">عدد النصوص<span class="h">' + countText(items) + '</span></span><button data-a="dayCount" data-v="-1" aria-label="أقل"' + (items.length <= 1 ? ' disabled' : '') + '>−</button><b id="dayN">' + digits(items.length, n) + '</b><button data-a="dayCount" data-v="1" aria-label="أكثر">+</button></div></div>' +
+    '<button class="btn honey" data-a="dayAdd">أضف حديثًا أو آية</button>' +
+    '<div class="card flush" id="dayList">' + items.map((i, k) => dayRow(i, k, items.length <= 1)).join('') + '</div>' +
+    (edited ? '<button class="btn ghost" data-a="dayAuto">إرجاع هذا اليوم إلى الاختيار التلقائي</button>' : '') +
+    '<p class="help">تتناوب هذه النصوص على التلفاز طوال اليوم. تغييرك لهذا اليوم وحده، وباقي الأيام كما هي.</p></section>' +
+    (timed.length ? '<section class="s"><details class="card"><summary><b>نصوص تظهر في وقتها أيضًا</b></summary><p>لا تُحسب من العدد أعلاه:</p>' + timed.map((x) => '<div class="tl"><span>' + OCCASION_NAMES_AR[x.occasion] + '</span><b>' + digits(x.count, n) + '</b></div>').join('') + '</details></section>' : '') +
+    '<section class="s"><h2>لكل الأيام</h2><div class="card flush"><div class="step"><span class="grow">العدد المعتاد كل يوم<span class="h">للأيام التي لم تغيّرها</span></span><button data-a="usual" data-v="-1" aria-label="أقل">−</button><b>' + digits(c.contentPrefs.perPeriod, n) + '</b><button data-a="usual" data-v="1" aria-label="أكثر">+</button></div></div></section>';
+}
+
+/** The list to pick from, for adding to a day or swapping one of its texts. */
+function daySheet(swap: number | null): string {
+  const c = S.config!;
+  const { day, items } = dayTextsOf(S.day);
+  const have = new Set(items.map((i) => i.id));
+  const list = dayChoices(allContent(c), day).filter((i) => !have.has(i.id));
+  const own = list.filter((i) => i.origin !== 'builtin');
+  const rows = own.concat(list.filter((i) => i.origin === 'builtin')).map((i) =>
+    '<button class="row tap pk" data-a="dayPick" data-id="' + esc(i.id) + '" data-f="' + isRef(i) + '" data-q="' + esc(plain(i.text + ' ' + i.source + ' ' + (i.title || '') + ' ' + (i.category ? CATEGORY_NAMES_AR[i.category] : ''))) + '"><span class="grow"><span class="d"><b class="kind ' + isRef(i) + '">' + KIND_AR[i.kind] + '</b> ' + esc(i.source) + '</span><span class="amiri">' + esc(snippet(i.text)) + '</span></span><i class="plus">+</i></button>').join('');
+  return '<div class="top-row"><h2>' + (swap === null ? 'أضف إلى هذا اليوم' : 'اختر النص البديل') + '</h2><button class="btn ghost small" data-a="close">إغلاق</button></div>' +
+    '<input id="d_q" type="search" class="search" placeholder="ابحث: الصبر، الجار، سورة…">' +
+    '<div class="seg small" id="d_f">' + [['', 'الكل'], ['hadith', 'أحاديث'], ['ayah', 'آيات'], ['other', 'غيرها']].map(([v, t], k) => '<button data-a="dayFilter" data-v="' + v + '" aria-pressed="' + (k === 0) + '">' + t + '</button>').join('') + '</div>' +
+    '<button class="btn ghost" data-a="dayWrite">اكتب نصًا جديدًا مع مصدره</button>' +
+    '<div class="card flush">' + rows + '</div><p class="help hidden" id="d_none">لا يوجد نص بهذه الكلمات.</p>';
+}
+/** For searching: without vowel marks, and with letters people mix up made the same. */
+function plain(t: string): string {
+  return t.toLowerCase().replace(/[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED\u0640]/g, '').replace(/[أإآٱ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه');
+}
+function filterDaySheet() {
+  const q = plain(val('d_q').trim());
+  const f = document.querySelector('#d_f [aria-pressed=true]')!.getAttribute('data-v');
+  let any = false;
+  document.querySelectorAll('.pk').forEach((r) => {
+    const show = (!f || r.getAttribute('data-f') === f) && (!q || q.split(/\s+/).every((w) => r.getAttribute('data-q')!.indexOf(w) >= 0));
+    r.classList.toggle('hidden', !show);
+    any = any || show;
+  });
+  document.getElementById('d_none')!.classList.toggle('hidden', any);
+}
+async function saveDay(ids: string[] | null, text: string) {
+  const had = S.config!.dayPlans[S.day] || null;
+  const date = S.day;
+  if (await op({ op: 'dayPlan', date, ids }, text)) { undoStep = () => { void op({ op: 'dayPlan', date, ids: had }, 'تم التراجع'); }; toast(text, false, true); }
+}
+
 /* ---------------- tab: content ---------------- */
 const KIND_AR: Record<ContentKind, string> = { ayah: 'آية', hadith: 'حديث', dhikr: 'ذكر', postPrayerAdhkar: 'أذكار بعد الصلاة', reminder: 'تذكير' };
 function contentRow(it: ContentItem) {
@@ -446,14 +525,13 @@ function scheduleCard(): string {
   const p = S.config!.contentPrefs;
   const n = N();
   const cats = CONTENT_CATEGORIES.map((k) => '<label class="chk"><input type="checkbox" class="sp_cat" value="' + k + '"' + (p.categoriesOff.includes(k) ? '' : ' checked') + '>' + CATEGORY_NAMES_AR[k] + '</label>').join('');
-  return '<section class="s"><h2>الجدولة الذكية</h2><div class="card">' +
+  return '<section class="s"><h2>كيف تُختار النصوص؟</h2><div class="card">' +
     '<label class="chk"><input id="sp_auto" type="checkbox"' + (p.auto ? ' checked' : '') + '>اختيار النص حسب الوقت والشهر الهجري والمناسبة</label>' +
     '<p class="help">عند التفعيل: أذكار الصباح بعد الفجر، وأذكار المساء بعد العصر، ونصوص قيام الليل والثلث الأخير والسحر في أوقاتها، والاعتكاف في العشر الأواخر، والجمعة من مغرب الخميس، ونصوص كل شهر هجري في شهره. النصوص المثبّتة تظهر أكثر. عند الإيقاف تُعرض النصوص الظاهرة بالترتيب حسب الأولوية.</p>' +
     '<div class="two"><label class="f">وقت الصباح حتى (دقائق بعد الشروق)<input id="sp_morning" type="number" min="0" max="300" value="' + p.morningMinutesAfterSunrise + '"></label>' +
     '<label class="f">السحر (دقائق قبل الفجر)<input id="sp_suhoor" type="number" min="15" max="180" value="' + p.suhoorMinutes + '"></label></div>' +
-    '<label class="f">طريقة التناوب<select id="sp_rot">' +
-      [['continuous', 'كل النصوص بالتناوب طوال الوقت'], ['daily', 'مجموعة جديدة كل يوم'], ['weekly', 'مجموعة جديدة كل أسبوع (من السبت)']].map(([v, t]) => '<option value="' + v + '"' + (p.rotation === v ? ' selected' : '') + '>' + t + '</option>').join('') + '</select></label>' +
-    '<label class="f">عدد النصوص في المجموعة <span class="h">لليوم أو للأسبوع؛ نصوص الأوقات مثل أذكار الصباح تظهر في وقتها دائمًا</span><input id="sp_per" type="number" min="1" max="50" value="' + p.perPeriod + '"></label>' +
+    '<label class="f">ماذا يعرض التلفاز؟<select id="sp_rot">' +
+      [['daily', 'قائمة لكل يوم'], ['weekly', 'قائمة لكل أسبوع (من السبت)'], ['continuous', 'كل نصوص المكتبة بالتناوب']].map(([v, t]) => '<option value="' + v + '"' + (p.rotation === v ? ' selected' : '') + '>' + t + '</option>').join('') + '</select></label>' +
     '<label class="f">التفسير تحت الآية<select id="sp_taf">' + TAFSIR_CHOICES.map((v) => '<option value="' + v + '"' + (p.tafsir === v ? ' selected' : '') + '>' + TAFSIR_NAMES_AR[v] + '</option>').join('') + '</select></label>' +
     '<label class="chk"><input id="sp_hex" type="checkbox"' + (p.hadithExplanations ? ' checked' : '') + '>إظهار شرح مختصر تحت الحديث (إن وُجد)</label>' +
     '<details><summary class="f">الأقسام الظاهرة (' + digits(CONTENT_CATEGORIES.length - p.categoriesOff.length, n) + ' من ' + digits(CONTENT_CATEGORIES.length, n) + ')</summary><div class="two">' + cats + '</div></details>' +
@@ -475,10 +553,11 @@ function tabContent() {
   const all = allContent(c);
   const lib = all.filter((x) => x.origin === 'builtin');
   const own = all.filter((x) => x.origin !== 'builtin');
-  let h = header('المكتبة');
-  h += '<section class="s"><p class="help">كل نص يظهر على الشاشة مع مصدره. يمكنك إخفاء أي نص أو إظهاره أو تثبيته ليظهر أكثر، وإضافة نصوص المسجد. النصوص الخاصة بشهر أو وقت معيّن تظهر في وقتها فقط.</p>' +
+  let h = header('المكتبة') + '<section class="s">' + seg('lib', [['day', 'نصوص كل يوم'], ['all', 'المكتبة كلها'], ['rules', 'الإعدادات']], S.lib) + '</section>';
+  if (S.lib === 'day') return h + pageDay();
+  if (S.lib === 'rules') return h + scheduleCard();
+  h += '<section class="s"><p class="help">كل نص يظهر على الشاشة مع مصدره. أخفِ أي نص فلا يظهر أبدًا، أو ثبّته ليظهر أكثر، أو أضف نصوص المسجد.</p>' +
     '<input id="c_q" type="search" class="search" placeholder="ابحث في النصوص والمصادر"></section>';
-  h += scheduleCard();
   h += '<section class="s"><div class="top-row"><h2>نصوص المسجد (' + digits(own.length, n) + ')</h2><button class="btn honey small" data-a="newContent">نص جديد</button></div>';
   h += own.length ? '<div class="card flush">' + own.map(contentRow).join('') + '</div>' : '<div class="card"><p>لم تُضف نصوص بعد.</p></div>';
   h += '</section><section class="s"><h2>المكتبة المدمجة (' + digits(lib.length, n) + ')</h2>';
@@ -562,100 +641,202 @@ function readSettings(): Settings {
 }
 
 /* ---------------- tab: more ---------------- */
+const THEME_COLOURS_AR: Record<ThemeId, string> = { sajjad: 'أحمر وذهبي', jidar: 'فاتح وعنّابي', mihrab: 'بنّي داكن وذهبي', hajar: 'رملي وكحلي' };
+/** Without the "أ ·" codes, which mean nothing to a manager. */
+const layoutName = (l: LayoutId) => LAYOUT_NAMES_AR[l].replace(/^.*? · /, '');
+let layoutPair = false; // "different by night" was chosen, but both are still the same
+
+/** What the TV shows at this moment, by the same rule as the TV itself. */
+function onTvNow(d: DisplayConfig): { theme: ThemeId; layout: LayoutId; day: boolean } {
+  try {
+    const today = computeState(S.config!.settings, S.config!.overrides, tvNow()).today;
+    const now = tvNow();
+    return { theme: themeFor(d, today, now), layout: layoutFor(d, today, now), day: now >= today.sunrise && now < today.prayers.maghrib.adhan };
+  } catch (e) { return { theme: d.dayTheme, layout: d.layout.day, day: true }; }
+}
+
+/** Two or three large choices side by side. */
+function seg(a: string, items: [string, string][], sel: string, more = '') {
+  return '<div class="seg" role="group">' + items.map(([v, label]) => '<button data-a="' + a + '" data-v="' + v + '"' + more + ' aria-pressed="' + (v === sel) + '">' + label + '</button>').join('') + '</div>';
+}
+const sw = (key: string, on: boolean, label: string, help = '') =>
+  '<label class="sw"><span class="grow">' + label + (help ? '<span class="h">' + help + '</span>' : '') + '</span><input type="checkbox" role="switch" data-set="' + key + '"' + (on ? ' checked' : '') + '></label>';
+const range = (key: string, label: string, v: number, min = 70, max = 150, unit = '٪') =>
+  '<label class="f"><span class="fl">' + label + '<span class="h" id="r_' + key + '">' + digits(v, N()) + unit + '</span></span><input type="range" data-range="' + key + '" data-unit="' + unit + '" min="' + min + '" max="' + max + '" step="5" value="' + v + '"></label>';
+const seconds = (key: string, label: string, v: number) =>
+  '<div class="step"><span class="grow">' + label + '</span><button data-a="step" data-k="' + key + '" data-v="-5" aria-label="أقل">−</button><b>' + digits(v, N()) + ' ث</b><button data-a="step" data-k="' + key + '" data-v="5" aria-label="أكثر">+</button></div>';
+const AT_ONCE = '<p class="help at-once">كل اختيار يُحفظ ويظهر على التلفاز فورًا.</p>';
+
+function themeCards(slot: 'theme' | 'dayTheme' | 'nightTheme', sel: string, live: ThemeId | null) {
+  const d = S.config!.display;
+  const layout = onTvNow(d).layout;
+  return '<div class="pics' + (PORTRAIT_LAYOUTS.includes(layout) ? ' up' : '') + '">' + THEME_IDS.map((t) =>
+    '<button class="pic" data-a="pickTheme" data-k="' + slot + '" data-v="' + t + '" aria-pressed="' + (sel === t) + '">' + tvPicture(layout, t, digits('5:30', N())) +
+    '<b>' + THEME_NAMES_AR[t] + '</b><span>' + THEME_COLOURS_AR[t] + '</span>' + (sel === t && live === t ? '<i class="live">على التلفاز الآن</i>' : '') + '</button>').join('') + '</div>';
+}
+function layoutCards(slot: 'both' | 'day' | 'night', sel: LayoutId, live: boolean) {
+  const d = S.config!.display;
+  const now = onTvNow(d);
+  const upright = d.orientation !== 'landscape';
+  const theme = slot === 'both' ? now.theme : d.theme !== 'auto' ? d.theme : slot === 'day' ? d.dayTheme : d.nightTheme;
+  const shown = LAYOUTS.filter((l) => PORTRAIT_LAYOUTS.includes(l) === upright);
+  const current = shown.includes(sel) ? sel : shown[0]!; // what the TV falls back to
+  return '<div class="pics' + (upright ? ' up' : '') + '">' + shown.map((l) =>
+    '<button class="pic" data-a="pickLayout" data-k="' + slot + '" data-v="' + l + '" aria-pressed="' + (current === l) + '">' + tvPicture(l, theme, digits('5:30', N())) +
+    '<b>' + layoutName(l) + '</b>' + (current === l && live ? '<i class="live">على التلفاز الآن</i>' : '') + '</button>').join('') + '</div>';
+}
+
 function tabMore() {
+  if (S.page) return header(PAGES[S.page][0]) + PAGES[S.page][1]();
   const c = S.config!;
   const d = c.display;
-  const n = N();
-  let h = header('المزيد');
-  h += devModeCard(false);
-  h += '<section class="s"><h3>نسخة احتياطية</h3><div class="card"><p class="help">احفظ نسخة من كل الإعدادات والإعلانات والنصوص على جوالك. قد يمسح نظام التلفاز بيانات التطبيق عند بعض التحديثات، فاحفظ نسخة قبل كل تحديث. الرمز السري لا يُحفظ في النسخة.</p>' +
-    '<div class="btns"><button class="btn primary" data-a="backup">حفظ نسخة على الجوال</button><label class="btn ghost">استعادة من ملف<input id="restoreFile" type="file" accept=".json,application/json" hidden></label></div></div></section>';
-  h += '<section class="s"><h3>المسجد</h3><div class="card">' +
+  const now = onTvNow(d);
+  const row = (p: Exclude<Page, ''>, value: string) => '<button class="row tap" data-a="page" data-v="' + p + '"><span class="grow"><span class="t">' + PAGES[p][0] + '</span><span class="d">' + value + '</span></span>' + icon('<path d="M15 5l-7 7 7 7"/>', '#8C847A') + '</button>';
+  const group = (title: string, rows: string[]) => '<section class="s"><h3>' + title + '</h3><div class="card flush">' + rows.join('') + '</div></section>';
+  return header('المزيد') + devModeCard(false) +
+    group('شكل التلفاز', [
+      row('colors', d.theme === 'auto' ? THEME_NAMES_AR[d.dayTheme] + ' نهارًا، ' + THEME_NAMES_AR[d.nightTheme] + ' ليلًا' : THEME_NAMES_AR[d.theme] + ' طوال اليوم'),
+      row('clock', timeText(tvNow(), OFF(), d.clock24, d.numerals)),
+      row('layout', esc(layoutName(now.layout))),
+      row('text', TEXT_FONT_NAMES_AR[d.look.textFont] + '، كل نص ' + digits(d.rotateSeconds, N()) + ' ثانية'),
+    ]) +
+    group('المسجد', [
+      row('mosque', esc(c.mosque.name)),
+      row('sound', (d.sound.alertOn ? 'التنبيه يعمل' : 'التنبيه متوقف') + '، ' + (d.sound.iqamaOn ? 'الإقامة: ' + IQAMA_TONE_NAMES_AR[d.sound.iqamaTone] : 'صوت الإقامة متوقف')),
+      row('place', esc(c.settings.location.city)),
+    ]) +
+    group('الجهاز', [
+      row('try', 'شاهد الأذان أو الإقامة أو رمضان الآن'),
+      row('time', Math.abs(S.serverSkewMs + c.system.clockOffsetMs) < 60000 ? 'مطابق لجوالك' : 'يختلف عن جوالك'),
+      row('backup', 'احفظ إعداداتك على الجوال'),
+      row('health', S.status && S.status.service && S.status.service.appConnected ? 'يعمل' : 'الشاشة غير متصلة الآن'),
+      row('security', 'الرمز السري والخروج'),
+    ]) +
+    '<section class="s"><p class="help">ذكر ' + esc(__THEKR_VERSION__) + ' · بيانات الطقس من Open-Meteo.com (CC BY 4.0) · الخطوط IBM Plex Sans Arabic وAmiri (SIL OFL) · ' + digits(c.rev, N()) + '</p></section>';
+}
+
+const PAGES: Record<Exclude<Page, ''>, [string, () => string]> = {
+  colors: ['ألوان التلفاز', pageColors], clock: ['الساعة والمعلومات', pageClock], layout: ['ترتيب الشاشة', pageLayout], text: ['الخط والأحجام والمدة', pageText],
+  mosque: ['اسم المسجد وشعاره', pageMosque], sound: ['الأصوات', pageSound], place: ['المدينة', pagePlace],
+  try: ['تجربة الشاشات', pageTry], time: ['وقت التلفاز', pageTime], backup: ['نسخة احتياطية', pageBackup], health: ['حالة الجهاز', healthCard], security: ['الأمان', pageSecurity],
+};
+
+function pageColors() {
+  const d = S.config!.display;
+  const now = onTvNow(d);
+  const pair = d.theme === 'auto';
+  let h = '<section class="s">' + AT_ONCE + seg('themeMode', [['one', 'لون واحد دائمًا'], ['auto', 'لون للنهار ولون لليل']], pair ? 'auto' : 'one') + '</section>';
+  if (!pair) h += '<section class="s"><h2>اختر اللون</h2>' + themeCards('theme', d.theme, now.theme) + '</section>';
+  else {
+    h += '<section class="s"><h2>في النهار <span class="h">من الشروق إلى المغرب</span></h2>' + themeCards('dayTheme', d.dayTheme, now.day ? now.theme : null) + '</section>' +
+      '<section class="s"><h2>في الليل <span class="h">من المغرب إلى الشروق</span></h2>' + themeCards('nightTheme', d.nightTheme, now.day ? null : now.theme) + '</section>';
+  }
+  return h;
+}
+
+function pageClock() {
+  const d = S.config!.display;
+  const show = (h24: boolean, n: DisplayConfig['numerals']) => '<span class="big">' + esc(timeText(Date.UTC(2026, 0, 1, 17, 30) - OFF() * 60000, OFF(), h24, n)) + '</span>';
+  return '<section class="s">' + AT_ONCE + '<h2>شكل الأرقام</h2>' + seg('pickNum', [['arabic', show(d.clock24, 'arabic')], ['latin', show(d.clock24, 'latin')]], d.numerals) +
+    '<h2>نظام الساعة</h2>' + seg('pickClock', [['12', show(false, d.numerals) + '١٢ ساعة'], ['24', show(true, d.numerals) + '٢٤ ساعة']], d.clock24 ? '24' : '12') + '</section>' +
+    '<section class="s"><h2>ماذا يظهر على التلفاز؟</h2><div class="card flush">' + sw('showSeconds', d.showSeconds, 'الثواني') + sw('showLastThird', d.showLastThird, 'ثلث الليل الأخير', 'وقته بجانب أوقات الصلاة') +
+    sw('weather', d.weather.enabled, 'الطقس', 'يحتاج إنترنت، ويختفي بدونه') + '</div></section>';
+}
+
+function pageLayout() {
+  const d = S.config!.display;
+  const now = onTvNow(d);
+  const pair = layoutPair || d.layout.day !== d.layout.night;
+  let h = '<section class="s">' + AT_ONCE + '<h2>كيف عُلّق التلفاز؟</h2>' + seg('upright', [['no', 'أفقي (عادي)'], ['yes', 'عمودي']], d.orientation === 'landscape' ? 'no' : 'yes') +
+    (d.orientation === 'landscape' ? '' : '<div class="card"><p>الصورة مقلوبة على التلفاز؟</p><button class="btn ghost" data-a="flip">اقلب الصورة</button></div>') +
+    '<h2>هل يتغيّر الترتيب ليلًا؟</h2>' + seg('layoutMode', [['one', 'ترتيب واحد دائمًا'], ['auto', 'للنهار ترتيب ولليل ترتيب']], pair ? 'auto' : 'one') + '</section>';
+  if (!pair) h += '<section class="s"><h2>اختر الترتيب</h2>' + layoutCards('both', d.layout.day, true) + '</section>';
+  else {
+    h += '<section class="s"><h2>في النهار <span class="h">من الشروق إلى المغرب</span></h2>' + layoutCards('day', d.layout.day, now.day) + '</section>' +
+      '<section class="s"><h2>في الليل <span class="h">من المغرب إلى الشروق</span></h2>' + layoutCards('night', d.layout.night, !now.day) + '</section>';
+  }
+  return h;
+}
+
+function pageText() {
+  const d = S.config!.display;
+  const lk = d.look;
+  return '<section class="s">' + AT_ONCE + '<h2>خط النصوص الشرعية</h2><div class="card flush">' + TEXT_FONTS.map((f) =>
+    '<button class="row tap pick" data-a="pickFont" data-v="' + f + '" aria-pressed="' + (lk.textFont === f) + '"><span class="grow"><span class="fs fs-' + f + '">قُلْ هُوَ اللَّهُ أَحَدٌ</span><span class="d">' + TEXT_FONT_NAMES_AR[f] + '</span></span></button>').join('') + '</div></section>' +
+    '<section class="s"><h2>الأحجام</h2><div class="card">' + range('textScale', 'النص الشرعي', lk.textScale) + range('explanationScale', 'التفسير والشرح', lk.explanationScale) +
+    range('clockScale', 'الساعة', lk.clockScale) + range('tilesScale', 'أوقات الصلاة', lk.tilesScale) + range('nameScale', 'اسم المسجد', lk.nameScale) + '</div></section>' +
+    '<section class="s"><h2>كم يبقى على التلفاز؟</h2><div class="card flush">' + seconds('rotateSeconds', 'كل نص', d.rotateSeconds) + seconds('announcementSeconds', 'كل إعلان', lk.announcementSeconds) +
+    seconds('adhkarSeconds', 'كل ذكر بعد الصلاة', lk.adhkarSeconds) + sw('autoDuration', lk.autoDuration, 'النص الطويل يبقى أطول') + '</div>' +
+    '<button class="btn ghost" data-a="resetLook">إرجاع الخط والأحجام والمدة كما كانت أول مرة</button></section>';
+}
+
+function pageMosque() {
+  const c = S.config!;
+  const lk = c.display.look;
+  return '<section class="s"><h2>الاسم والنصوص</h2><div class="card">' +
     '<label class="f">اسم المسجد<input id="m_name" type="text" maxlength="120" value="' + esc(c.mosque.name) + '"></label>' +
     '<label class="f">سطر تحت الاسم<input id="m_sub" type="text" maxlength="120" value="' + esc(c.mosque.subtitle) + '"></label>' +
     '<label class="f">تنبيه المسجد <span class="h">يظهر في العمود الجانبي، مثل: نرجو إغلاق الجوال</span><input id="m_notice" type="text" maxlength="300" value="' + esc(c.mosque.notice) + '"></label>' +
     '<label class="f">موضوع خطبة الجمعة<input id="m_kt" type="text" maxlength="160" value="' + esc(c.mosque.khutbahTitle) + '"></label>' +
     '<label class="f">اسم الخطيب<input id="m_kb" type="text" maxlength="80" value="' + esc(c.mosque.khatib) + '"></label>' +
-    '<button class="btn primary" data-a="saveMosque">حفظ</button></div></section>';
-  const lp = d.look.logoPlacement || 'beside';
-  h += '<section class="s"><h3>شعار المسجد</h3><div class="card">' +
-    (c.logo ? '<div class="logo-prev"><img src="' + c.logo + '" alt="الشعار الحالي"></div>' : '<p class="help">لم يُرفع شعار بعد. صورة PNG أو JPG أو SVG، ويُفضّل أن تكون بخلفية شفافة. يصغّرها الجوال قبل إرسالها.</p>') +
+    '<button class="btn primary" data-a="saveMosque">حفظ الاسم والنصوص</button></div></section>' +
+    '<section class="s"><h2>الشعار</h2><div class="card">' +
+    (c.logo ? '<div class="logo-prev"><img src="' + c.logo + '" alt="الشعار الحالي"></div>' : '<p class="help">لم يُرفع شعار بعد. صورة PNG أو JPG أو SVG، ويُفضّل أن تكون بخلفية شفافة.</p>') +
     '<div class="btns"><label class="btn honey">' + (c.logo ? 'تغيير الشعار' : 'رفع الشعار') + '<input id="logoFile" type="file" accept="image/png,image/jpeg,image/svg+xml,image/webp" hidden></label>' +
-    (c.logo ? '<button class="btn ghost" data-a="removeLogo">حذف الشعار</button>' : '') + '</div>' +
-    (c.logo ? '<h4 class="sub">نسخة الشعار بلون آخر</h4>' +
+    (c.logo ? '<button class="btn ghost" data-a="removeLogo">حذف الشعار</button>' : '') + '</div></div></section>' +
+    (!c.logo ? '' : '<section class="s"><h2>مكان الشعار وحجمه</h2>' + AT_ONCE + seg('pickLogo', [['beside', 'مع الاسم'], ['replace', 'بدل الاسم'], ['off', 'مخفي']], lk.logoPlacement || 'beside') +
+      (lk.logoPlacement === 'off' ? '' : '<div class="card">' + range('logoScale', 'حجم الشعار', lk.logoScale || 100, 50, 200) + '</div>') + '</section>' +
+      '<section class="s"><h2>نسخة الشعار بلون آخر <span class="h">اختياري</span></h2><div class="card">' +
       (c.logo2 ? '<div class="logo-prev"><img src="' + c.logo2 + '" alt="النسخة الثانية"></div>' : '') +
-      '<p class="help">إن كان للشعار نسخة سوداء وأخرى بيضاء فارفع الثانية هنا، ويعرض ذكر تلقائيًا النسخة الظاهرة على خلفية المظهر الحالي (الفاتح نهارًا والداكن ليلًا). وإن رُفعت نسخة واحدة بلون واحد وخلفية شفافة، يحوّلها ذكر إلى الأسود أو الأبيض عند الحاجة.</p>' +
+      '<p class="help">إن كان للشعار نسخة سوداء وأخرى بيضاء فارفع الثانية هنا، ويختار ذكر النسخة الأوضح على لون التلفاز.</p>' +
       '<div class="btns"><label class="btn ghost">' + (c.logo2 ? 'تغيير النسخة الثانية' : 'رفع النسخة الثانية') + '<input id="logoFile2" type="file" accept="image/png,image/jpeg,image/svg+xml,image/webp" hidden></label>' +
-      (c.logo2 ? '<button class="btn ghost" data-a="removeLogo2">حذف النسخة الثانية</button>' : '') + '</div>' : '') +
-    '<label class="f">مكان الشعار<select id="lk_logo">' +
-    [['beside', 'بجانب اسم المسجد'], ['replace', 'بدل اسم المسجد'], ['off', 'لا يظهر']].map((o) => '<option value="' + o[0] + '"' + (lp === o[0] ? ' selected' : '') + '>' + o[1] + '</option>').join('') + '</select></label>' +
-    '<label class="f">حجم الشعار <span class="h" id="lk_ls_v">' + digits(d.look.logoScale || 100, n) + '٪</span><input id="lk_ls" type="range" min="50" max="200" step="10" value="' + (d.look.logoScale || 100) + '" data-pct="lk_ls_v"></label>' +
-    '<p class="help">يظهر التغيير على الشاشة فورًا كمعاينة.</p>' +
-    '<div class="btns"><button class="btn primary" data-a="saveLook">حفظ</button><button class="btn ghost" data-a="cancelLook">إلغاء المعاينة</button></div></div></section>';
-  const themeOpts = (sel: string, withAuto: boolean) => (withAuto ? '<option value="auto"' + (sel === 'auto' ? ' selected' : '') + '>تلقائي: نهار وليل</option>' : '') +
-    THEME_IDS.map((t) => '<option value="' + t + '"' + (sel === t ? ' selected' : '') + '>' + THEME_NAMES_AR[t] + '</option>').join('');
-  h += '<section class="s"><h3>الشاشة</h3><div class="card">' +
-    '<label class="f">المظهر<select id="d_theme">' + themeOpts(d.theme, true) + '</select></label>' +
-    '<div class="two"><label class="f">نهارًا<select id="d_day">' + themeOpts(d.dayTheme, false) + '</select></label><label class="f">ليلًا<select id="d_night">' + themeOpts(d.nightTheme, false) + '</select></label></div>' +
-    '<label class="f">الأرقام<select id="d_num"><option value="arabic"' + (d.numerals === 'arabic' ? ' selected' : '') + '>٠١٢٣ (عربية)</option><option value="latin"' + (d.numerals === 'latin' ? ' selected' : '') + '>0123</option></select></label>' +
-    '<label class="chk"><input id="d_24" type="checkbox"' + (d.clock24 ? ' checked' : '') + '>نظام ٢٤ ساعة</label>' +
-    '<label class="chk"><input id="d_sec" type="checkbox"' + (d.showSeconds ? ' checked' : '') + '>إظهار الثواني</label>' +
-    '<label class="chk"><input id="d_lt" type="checkbox"' + (d.showLastThird ? ' checked' : '') + '>إظهار ثلث الليل الأخير</label>' +
-    '<label class="chk"><input id="d_wx" type="checkbox"' + (d.weather.enabled ? ' checked' : '') + '>الطقس (يحتاج إنترنت، يختفي دونه)</label>' +
-    '<button class="btn primary" data-a="saveDisplay">حفظ</button></div></section>';
-  const lk = d.look;
-  const opt = (l: LayoutId, sel: string) => '<option value="' + l + '"' + (sel === l ? ' selected' : '') + '>' + LAYOUT_NAMES_AR[l] + '</option>';
-  const layoutOpts = (sel: string) => '<optgroup label="شاشة أفقية">' + LAYOUTS.filter((l) => !PORTRAIT_LAYOUTS.includes(l)).map((l) => opt(l, sel)).join('') + '</optgroup>' +
-    '<optgroup label="شاشة عمودية">' + PORTRAIT_LAYOUTS.map((l) => opt(l, sel)).join('') + '</optgroup>';
-  const ori = d.orientation || 'landscape';
-  const slider = (id: string, label: string, v: number) => '<label class="f">' + label + ' <span class="h" id="' + id + '_v">' + digits(v, n) + '٪</span><input id="' + id + '" type="range" min="70" max="150" step="5" value="' + v + '" data-pct="' + id + '_v"></label>';
-  h += '<section class="s"><h3>شكل العرض</h3><div class="card">' +
-    '<label class="f">مدة كل نص (ثوانٍ)<input id="d_rot" type="number" min="5" max="300" value="' + d.rotateSeconds + '"></label>' +
-    '<label class="chk"><input id="lk_auto" type="checkbox"' + (lk.autoDuration ? ' checked' : '') + '>حسب طول النص (النص الطويل يبقى أطول)</label>' +
-    '<div class="two"><label class="f">مدة الإعلان (ثوانٍ)<input id="lk_ann" type="number" min="5" max="300" value="' + lk.announcementSeconds + '"></label>' +
-    '<label class="f">مدة كل ذكر بعد الصلاة (ثوانٍ)<input id="lk_adh" type="number" min="5" max="120" value="' + lk.adhkarSeconds + '"></label></div>' +
-    '<label class="f">اتجاه التلفاز<select id="lk_orient">' +
-    [['landscape', 'أفقي (عادي)'], ['portrait-right', 'عمودي: أعلى التلفاز إلى اليمين'], ['portrait-left', 'عمودي: أعلى التلفاز إلى اليسار']].map((o) => '<option value="' + o[0] + '"' + (ori === o[0] ? ' selected' : '') + '>' + o[1] + '</option>').join('') + '</select></label>' +
-    '<p class="help">إذا ظهرت الشاشة مقلوبة فاختر الاتجاه الآخر. في الشاشة العمودية تُستخدم تخطيطات «شاشة عمودية».</p>' +
-    '<p class="help">تخطيط الشاشة الرئيسية</p>' +
-    '<div class="two"><label class="f">نهارًا<select id="lk_lday">' + layoutOpts(d.layout.day) + '</select></label><label class="f">ليلًا<select id="lk_lnight">' + layoutOpts(d.layout.night) + '</select></label></div>' +
-    '<p class="help">خط النصوص الشرعية</p>' + TEXT_FONTS.map((f) => '<label class="chk fontpick"><input type="radio" name="lk_font" value="' + f + '"' + (lk.textFont === f ? ' checked' : '') + '><span class="fs fs-' + f + '">' + TEXT_FONT_NAMES_AR[f] + ': قُلْ هُوَ اللَّهُ أَحَدٌ</span></label>').join('') +
-    slider('lk_ts', 'حجم النص الشرعي', lk.textScale) + slider('lk_es', 'حجم التفسير والشرح', lk.explanationScale) +
-    slider('lk_cs', 'حجم الساعة', lk.clockScale) + slider('lk_tls', 'حجم شريط أوقات الصلاة', lk.tilesScale) + slider('lk_ns', 'حجم اسم المسجد', lk.nameScale) +
-    '<p class="help">كل تغيير يظهر على الشاشة فورًا كمعاينة بنص تجريبي من المكتبة. اضغط «حفظ» لاعتماده، أو «إلغاء» للرجوع. تنتهي المعاينة وحدها بعد دقيقتين.</p>' +
-    '<div class="btns"><button class="btn primary" data-a="saveLook">حفظ شكل العرض</button><button class="btn ghost" data-a="cancelLook">إلغاء المعاينة</button><button class="btn ghost" data-a="resetLook">رجوع للإعدادات الافتراضية</button></div></div></section>';
-  const sd = d.sound;
-  const chk = (id: string, on: boolean, label: string) => '<label class="chk"><input id="' + id + '" type="checkbox"' + (on ? ' checked' : '') + '>' + label + '</label>';
-  h += '<section class="s"><h3>الأصوات</h3><div class="card"><p>نغمتان هادئتان من سماعات التلفاز، لكل منهما تشغيل ومستوى مستقل. لا يوجد صوت أذان.</p>' +
-    '<h2>نغمة التنبيه</h2><p class="help">نقرتان قصيرتان خفيفتان.</p>' + chk('s_aon', sd.alertOn, 'مفعّلة') +
-    '<label class="f">المستوى <span class="h">يضاف إلى مستوى صوت التلفاز</span><input id="s_avol" type="range" min="0" max="100" step="5" value="' + sd.alertVolume + '"></label>' +
-    '<p class="help">تُعزف عند:</p>' + chk('s_tadhan', sd.triggers.adhan, 'دخول وقت الأذان') + chk('s_turgent', sd.triggers.urgent, 'ظهور تنبيه عاجل') +
-    chk('s_tann', sd.triggers.announcement, 'إضافة إعلان جديد') + chk('s_tsoon', sd.triggers.iqamaSoon, 'قبل الإقامة بدقيقة') +
-    '<button class="btn ghost small" data-a="testSound" data-k="alert">جرّب نغمة التنبيه</button>' +
-    '<h2>نغمة الإقامة</h2><p class="help">أطول من التنبيه ومختلفة عنه تمامًا. تُعزف عند الإقامة فقط. اختر نغمة واضغط «جرّب» لسماعها على التلفاز.</p>' + chk('s_ion', sd.iqamaOn, 'مفعّلة') +
-    '<label class="f">النغمة<select id="s_itone">' + IQAMA_TONES.map((t) => '<option value="' + t + '"' + ((sd.iqamaTone || 'woodtaps') === t ? ' selected' : '') + '>' + IQAMA_TONE_NAMES_AR[t] + '</option>').join('') + '</select></label>' +
-    '<label class="f">المستوى<input id="s_ivol" type="range" min="0" max="100" step="5" value="' + sd.iqamaVolume + '"></label>' +
-    '<button class="btn ghost small" data-a="testSound" data-k="iqama">جرّب نغمة الإقامة</button>' +
-    '<button class="btn primary" data-a="saveSound">حفظ الأصوات</button></div></section>';
-  const loc = c.settings.location;
-  h += '<section class="s"><h3>الموقع</h3><div class="card"><p>تُحسب الأوقات من هذا الموقع. الافتراضي: الرياض. غيّره فقط إذا كان المسجد في مدينة أخرى.</p>' +
+      (c.logo2 ? '<button class="btn ghost" data-a="removeLogo2">حذف النسخة الثانية</button>' : '') + '</div></div></section>');
+}
+
+function pageSound() {
+  const sd = S.config!.display.sound;
+  return '<section class="s">' + AT_ONCE + '<h2>صوت التنبيه <span class="h">نقرتان قصيرتان خفيفتان</span></h2><div class="card flush">' + sw('alertOn', sd.alertOn, 'تشغيل صوت التنبيه') +
+    (sd.alertOn ? '<div class="in">' + range('alertVolume', 'المستوى', sd.alertVolume, 0, 100) + '<button class="btn ghost" data-a="testSound" data-k="alert">اسمعه على التلفاز</button></div>' +
+      '<p class="help in">متى يعمل؟</p>' + sw('t_adhan', sd.triggers.adhan, 'عند دخول وقت الأذان') + sw('t_urgent', sd.triggers.urgent, 'عند ظهور تنبيه عاجل') +
+      sw('t_announcement', sd.triggers.announcement, 'عند إضافة إعلان') + sw('t_iqamaSoon', sd.triggers.iqamaSoon, 'قبل الإقامة بدقيقة') : '') + '</div></section>' +
+    '<section class="s"><h2>صوت الإقامة</h2><div class="card flush">' + sw('iqamaOn', sd.iqamaOn, 'تشغيل صوت الإقامة') +
+    (sd.iqamaOn ? IQAMA_TONES.map((t) => '<button class="row tap pick" data-a="pickTone" data-v="' + t + '" aria-pressed="' + (sd.iqamaTone === t) + '"><span class="grow"><span class="t">' + IQAMA_TONE_NAMES_AR[t] + '</span></span></button>').join('') +
+      '<div class="in">' + range('iqamaVolume', 'المستوى', sd.iqamaVolume, 0, 100) + '<button class="btn ghost" data-a="testSound" data-k="iqama">اسمعه على التلفاز</button></div>' : '') + '</div>' +
+    '<p class="help">المستوى يضاف إلى مستوى صوت التلفاز نفسه. لا يوجد صوت أذان.</p></section>';
+}
+
+function pagePlace() {
+  const loc = S.config!.settings.location;
+  return '<section class="s"><div class="card"><p>تُحسب أوقات الصلاة من هذا المكان. غيّره فقط إذا كان المسجد في مدينة أخرى.</p>' +
     '<label class="f">المدينة<input id="l_city" type="text" maxlength="40" value="' + esc(loc.city) + '"></label>' +
     '<div class="two"><label class="f">خط العرض<input id="l_lat" type="text" inputmode="decimal" value="' + loc.latitude + '"></label><label class="f">خط الطول<input id="l_lon" type="text" inputmode="decimal" value="' + loc.longitude + '"></label></div>' +
-    '<button class="btn ghost" data-a="useGps">استخدم موقع الجوال</button><button class="btn primary" data-a="saveLoc">حفظ الموقع</button></div></section>';
-  const skew = S.serverSkewMs + c.system.clockOffsetMs;
-  h += '<section class="s"><h3>الساعة</h3><div class="card"><p>وقت الشاشة <span class="num">' + tt(tvNow()) + '</span>' + (c.system.clockOffsetMs ? ' (مصحّح بـ ' + esc(fmtSkew(c.system.clockOffsetMs)) + ')' : '') + '. ' +
-    (Math.abs(skew) < 60000 ? 'مطابق لجوالك.' : 'يختلف عن جوالك بـ ' + esc(fmtSkew(skew)) + '.') + '</p>' +
-    '<div class="btns"><button class="btn ghost" data-a="syncClock">اضبط وقت الشاشة من جوالي</button>' + (c.system.clockOffsetMs ? '<button class="btn ghost" data-a="clearClock">إلغاء التصحيح</button>' : '') + '</div></div></section>';
+    '<button class="btn ghost" data-a="useGps">استخدم موقع الجوال</button><button class="btn primary" data-a="saveLoc">حفظ المدينة</button></div></section>';
+}
+
+function pageTry() {
   const demos: [string, string][] = [['tour', 'جولة على كل الحالات'], ['adhan', 'الأذان'], ['iqamaCountdown', 'العد للإقامة'], ['iqama', 'الإقامة'], ['prayer', 'الصلاة قائمة'], ['adhkar', 'أذكار بعد الصلاة'], ['friday', 'خطبة الجمعة'], ['ramadan', 'رمضان'], ['night', 'المظهر الليلي'], ['suhoor', 'ليل رمضان (السحور)'], ['urgent', 'رسالة سريعة'], ['quickMsgPrayer', 'رسالة أثناء الصلاة'], ['iqamaChange', 'لافتة تغيّر الإقامة'], ['devMode', 'تنبيه وضع المطوّر']];
-  h += '<section class="s"><h3>وضع التجربة</h3><div class="card"><p>اعرض أي حالة على الشاشة الآن لمدة دقيقة لتجربتها، مع أصواتها. اختر «في يوم من رمضان» أو «في يوم جمعة» لتراها في ذلك اليوم (مثل: رمضان + الصلاة قائمة). لا يغيّر الإعدادات ولا الأوقات الحقيقية. الجولة تعرض كل الحالات تباعًا (نحو ٣ دقائق).</p>' +
-    '<label class="chk"><input id="dm_ram" type="checkbox">في يوم من رمضان</label><label class="chk"><input id="dm_fri" type="checkbox">في يوم جمعة</label>' +
+  return '<section class="s"><div class="card"><p>اضغط أي حالة لتظهر على التلفاز دقيقة واحدة مع صوتها. لا تتغيّر الإعدادات ولا الأوقات. الجولة نحو ٣ دقائق.</p>' +
+    '<label class="chk"><input id="dm_ram" type="checkbox">كأن اليوم في رمضان</label><label class="chk"><input id="dm_fri" type="checkbox">كأن اليوم جمعة</label>' +
     '<div class="grid2">' + demos.filter(([k]) => __THEKR_PLATFORM__ === 'lg' || k !== 'devMode').map(([k, n]) => '<button class="btn ghost small" data-a="demo" data-k="' + k + '">' + n + '</button>').join('') + '</div>' +
-    '<button class="btn danger small" data-a="demo" data-k="stop">إنهاء التجربة</button></div></section>';
-  h += healthCard();
-  h += '<section class="s"><h3>الأمان</h3><div class="card"><button class="btn ghost" data-a="changePin">تغيير الرمز السري</button><button class="btn ghost" data-a="logout">تسجيل الخروج من هذا الجوال</button>' +
+    '<button class="btn danger" data-a="demo" data-k="stop">إنهاء التجربة</button></div></section>';
+}
+
+function pageTime() {
+  const off = S.config!.system.clockOffsetMs;
+  const skew = S.serverSkewMs + off;
+  return '<section class="s"><div class="card"><p>وقت التلفاز <span class="num">' + tt(tvNow()) + '</span>' + (off ? ' (مصحّح بـ ' + esc(fmtSkew(off)) + ')' : '') + '. ' +
+    (Math.abs(skew) < 60000 ? 'مطابق لجوالك.' : 'يختلف عن جوالك بـ ' + esc(fmtSkew(skew)) + '.') + '</p>' +
+    '<div class="btns"><button class="btn ghost" data-a="syncClock">اضبطه من جوالي</button>' + (off ? '<button class="btn ghost" data-a="clearClock">إلغاء التصحيح</button>' : '') + '</div></div></section>';
+}
+
+function pageBackup() {
+  return '<section class="s"><div class="card"><p>احفظ نسخة من كل الإعدادات والإعلانات والنصوص على جوالك' + (__THEKR_PLATFORM__ === 'lg' ? '. قد يمسح التلفاز بيانات التطبيق عند بعض التحديثات، فاحفظ نسخة قبل كل تحديث' : '') + '. الرمز السري لا يُحفظ فيها.</p>' +
+    '<div class="btns"><button class="btn primary" data-a="backup">حفظ نسخة على الجوال</button><label class="btn ghost">استعادة من ملف<input id="restoreFile" type="file" accept=".json,application/json" hidden></label></div></div></section>';
+}
+
+function pageSecurity() {
+  return '<section class="s"><div class="card"><button class="btn ghost" data-a="changePin">تغيير الرمز السري</button><button class="btn ghost" data-a="logout">تسجيل الخروج من هذا الجوال</button>' +
     '<p>نسيت الرمز؟ اضغط OK في جهاز التحكم واختر «إعادة تعيين رمز الجوال».</p></div></section>';
-  h += '<section class="s"><p class="help">ذكر ' + esc(__THEKR_VERSION__) + ' · بيانات الطقس من Open-Meteo.com (CC BY 4.0) · الخطوط IBM Plex Sans Arabic وAmiri (SIL OFL) · ' + digits(c.rev, n) + '</p></section>';
-  return h;
 }
 
 function healthCard() {
@@ -729,9 +910,15 @@ function renderSheet(): string {
       '<details><summary class="f">فترة الدروس (اختياري)</summary><div class="two"><label class="f">من<input id="l_start" type="date" value="' + esc(l.startDate) + '"></label><label class="f">إلى<input id="l_end" type="date" value="' + esc(l.endDate) + '"></label></div></details>' +
       '<label class="chk"><input id="l_on" type="checkbox"' + (l.enabled ? ' checked' : '') + '>يظهر على الشاشة</label>' +
       '<div class="btns"><button class="btn primary" data-a="saveLesson" data-id="' + esc(l.id) + '">حفظ</button>' + (l.id ? '<button class="btn danger" data-a="delLesson" data-id="' + esc(l.id) + '">حذف</button>' : '') + '<button class="btn ghost" data-a="close">إلغاء</button></div>';
+  } else if (sh.kind === 'day') {
+    h = daySheet(sh.data);
   } else if (sh.kind === 'viewContent') {
     const it = allContent(c).find((x) => x.id === sh.data);
-    if (!it) { h = '<h2>النص غير موجود</h2><button class="btn ghost" data-a="close">إغلاق</button>'; }
+    const story = it || S.tab !== 'content' || S.lib !== 'day' ? undefined : dayTextsOf(S.day).items.find((x) => x.id === sh.data);
+    if (story) { // a story of several texts, shown one after another
+      h = '<h2>' + esc(story.title || '') + '</h2><p class="help">تظهر أجزاؤه بالترتيب.</p>' + (story.parts || [story]).map((x) => '<div class="card"><p class="amiri full-text">' + esc(x.text) + '</p><p class="help">' + esc(x.source) + (x.grading ? ' · ' + esc(x.grading) : '') + '</p></div>').join('') +
+        '<div class="btns"><button class="btn ghost" data-a="close">إغلاق</button></div>';
+    } else if (!it) { h = '<h2>النص غير موجود</h2><button class="btn ghost" data-a="close">إغلاق</button>'; }
     else {
       const on = it.status === 'active';
       const taf = allContent(c).filter((x) => x.forId === it.id);
@@ -789,33 +976,91 @@ function confirmThen(title: string, text: string, yes: string, fn: () => void) {
   render();
 }
 
-/* ---------------- live preview ---------------- */
-function lookForm(): DisplayConfig {
+/* ---------------- choices that are saved at once ---------------- */
+let saving = false;
+let waiting: DisplayConfig | null = null;
+let undoStep: (() => void) | null = null; // for "تراجع"
+
+/** Shows the choice on the phone right away and saves it; quick taps are sent as one. */
+function setDisplay(d: DisplayConfig, undo = true) {
   const c = S.config!;
-  const pick = document.querySelector('input[name=lk_font]:checked') as HTMLInputElement | null;
-  const look = { textFont: (pick ? pick.value : 'amiri') as TextFont, textScale: intVal('lk_ts'), explanationScale: intVal('lk_es'), clockScale: intVal('lk_cs'), tilesScale: intVal('lk_tls'), nameScale: intVal('lk_ns'), autoDuration: checked('lk_auto'), announcementSeconds: intVal('lk_ann'), adhkarSeconds: intVal('lk_adh'),
-    logoPlacement: (val('lk_logo') || c.display.look.logoPlacement) as LookConfig['logoPlacement'], logoScale: intVal('lk_ls') || c.display.look.logoScale };
-  const layout = { day: (val('lk_lday') || c.display.layout.day) as LayoutId, night: (val('lk_lnight') || c.display.layout.night) as LayoutId };
-  const orientation = (val('lk_orient') || c.display.orientation || 'landscape') as DisplayConfig['orientation'];
-  return { ...c.display, rotateSeconds: intVal('d_rot') || c.display.rotateSeconds, look, layout, orientation };
+  undoStep = undo ? () => { void sendPreview(null); setDisplay(c.display, false); } : null;
+  S.config = { ...c, display: d };
+  waiting = d;
+  render();
+  void flushDisplay(undo);
 }
+async function flushDisplay(undo: boolean) {
+  if (saving) return;
+  saving = true;
+  try {
+    while (waiting) {
+      const d = waiting;
+      waiting = null;
+      const j = await call('/api/op', { op: { op: 'display', display: d } });
+      if (!waiting) S.config = j.config;
+    }
+    toast(undo ? 'تم، وظهر على التلفاز' : 'تم التراجع', false, undo);
+  } catch (e) {
+    waiting = null;
+    if ((e as Error).message !== 'login') { toast('لم يُحفظ: ' + (e as Error).message, true); await loadAll(); }
+  }
+  saving = false;
+  render();
+}
+/** The display settings with one switch, slider or duration changed. */
+function withSetting(key: string, v: number | boolean): DisplayConfig {
+  const d = S.config!.display;
+  if (key === 'weather') return { ...d, weather: { ...d.weather, enabled: !!v } };
+  if (key.slice(0, 2) === 't_') return { ...d, sound: { ...d.sound, triggers: { ...d.sound.triggers, [key.slice(2)]: v } } };
+  if (key in d.sound) return { ...d, sound: { ...d.sound, [key]: v } };
+  if (key in d.look) return { ...d, look: { ...d.look, [key]: v } };
+  return { ...d, [key]: v };
+}
+
+/** While a size is being dragged the TV shows it on a sample text. */
 let previewTimer: ReturnType<typeof setTimeout> | null = null;
-async function sendPreview(d: DisplayConfig | null) {
-  try { await call('/api/preview', { display: d }); } catch (e) { /* the TV shows the change on save anyway */ }
+async function sendPreview(d: DisplayConfig | null, saved = false) {
+  try { await call('/api/preview', { display: d, saved }); } catch (e) { /* the TV shows the change on save anyway */ }
 }
-function schedulePreview() {
-  lookDirty = true;
+document.addEventListener('input', (e) => {
+  const t = e.target as HTMLInputElement;
+  const key = t.getAttribute && t.getAttribute('data-range');
+  if (!key) return;
+  document.getElementById('r_' + key)!.textContent = digits(t.value, N()) + t.getAttribute('data-unit');
+  if (/Volume$/.test(key)) return;
   if (previewTimer) clearTimeout(previewTimer);
-  previewTimer = setTimeout(() => { previewTimer = null; void sendPreview(lookForm()); }, 250);
+  previewTimer = setTimeout(() => { previewTimer = null; void sendPreview(withSetting(key, Number(t.value))); }, 200);
+});
+document.addEventListener('change', (e) => {
+  const t = e.target as HTMLInputElement;
+  const key = t.getAttribute('data-range');
+  if (key) {
+    if (previewTimer) { clearTimeout(previewTimer); previewTimer = null; }
+    const d = withSetting(key, Number(t.value));
+    if (!/Volume$/.test(key)) void sendPreview(d, true);
+    setDisplay(d);
+  }
+  if (t.getAttribute('data-set')) setDisplay(withSetting(t.getAttribute('data-set')!, t.checked));
+});
+
+/* ---------------- pages behind «المزيد» ---------------- */
+function openPage(p: Page) {
+  S.page = p;
+  layoutPair = false;
+  history.pushState({ page: p }, '');
+  render();
+  window.scrollTo(0, 0);
 }
-document.addEventListener('input', (e) => { const t = e.target as HTMLElement; if (t && t.id && /^lk_|^d_rot$/.test(t.id)) schedulePreview(); });
-document.addEventListener('change', (e) => { const t = e.target as HTMLInputElement; if (t && (t.name === 'lk_font' || /^lk_/.test(t.id || ''))) schedulePreview(); });
+window.addEventListener('popstate', () => { S.page = (history.state && history.state.page) || ''; S.sheet = null; if (session && S.config) { render(); window.scrollTo(0, 0); } });
 
 /* ---------------- actions ---------------- */
 async function action(a: string, el: HTMLElement) {
   const c = S.config;
   const id = el.getAttribute('data-id') || '';
   const pid = el.getAttribute('data-p') as PrayerId;
+  const v = el.getAttribute('data-v') || '';
+  const key = el.getAttribute('data-k') || '';
   switch (a) {
     case 'retry': await start(); return;
     case 'pinSetup': await doLogin(true); return;
@@ -908,7 +1153,13 @@ async function action(a: string, el: HTMLElement) {
       const ex = val('c_expl').trim(); const exs = val('c_explsrc').trim();
       if (ex && !exs) { markField('c_explsrc', true); toast('اكتب مصدر الفائدة', true); return; }
       if (ex) { item.explanation = ex; item.explanationSource = exs; }
-      await op({ op: 'content.upsert', item }, item.status === 'active' ? 'حُفظ ويظهر على الشاشة' : 'حُفظ (مخفي)');
+      const sh = S.sheet;
+      const dayIds = sh && sh.day ? dayTextsOf(sh.day).items.map((i) => i.id).filter((x) => x !== item.id) : [];
+      const ok = await op({ op: 'content.upsert', item }, item.status === 'active' ? 'حُفظ ويظهر على الشاشة' : 'حُفظ (مخفي)');
+      if (ok && sh && sh.day) { // written from a day's list
+        if (sh.swap === null || sh.swap === undefined) dayIds.unshift(item.id); else dayIds[sh.swap] = item.id;
+        await saveDay(dayIds, 'أُضيف إلى هذا اليوم');
+      }
       return;
     }
     case 'toggleContent': await op({ op: 'content.show', id, show: el.getAttribute('data-show') === '1' }, el.getAttribute('data-show') === '1' ? 'يظهر على الشاشة' : 'أُخفي'); return;
@@ -922,7 +1173,7 @@ async function action(a: string, el: HTMLElement) {
     }
     case 'savePrefs': {
       const on = Array.prototype.slice.call(document.querySelectorAll('.sp_cat:checked')).map((e: HTMLInputElement) => e.value);
-      await op({ op: 'contentPrefs', prefs: { auto: checked('sp_auto'), categoriesOff: CONTENT_CATEGORIES.filter((k) => !on.includes(k)), morningMinutesAfterSunrise: intVal('sp_morning'), suhoorMinutes: intVal('sp_suhoor'), rotation: val('sp_rot') as 'continuous', perPeriod: intVal('sp_per'), tafsir: val('sp_taf') as 'auto', hadithExplanations: checked('sp_hex') } }, 'حُفظت الجدولة');
+      await op({ op: 'contentPrefs', prefs: { auto: checked('sp_auto'), categoriesOff: CONTENT_CATEGORIES.filter((k) => !on.includes(k)), morningMinutesAfterSunrise: intVal('sp_morning'), suhoorMinutes: intVal('sp_suhoor'), rotation: val('sp_rot') as 'continuous', perPeriod: c.contentPrefs.perPeriod, tafsir: val('sp_taf') as 'auto', hadithExplanations: checked('sp_hex') } }, 'حُفظت الجدولة');
       return;
     }
     case 'delContent': confirmThen('حذف النص؟', 'لا يمكن التراجع.', 'حذف', () => { void op({ op: 'content.delete', id }, 'حُذف'); }); return;
@@ -956,40 +1207,72 @@ async function action(a: string, el: HTMLElement) {
     case 'saveMosque':
       await op({ op: 'mosque', mosque: { name: val('m_name'), subtitle: val('m_sub'), notice: val('m_notice'), khutbahTitle: val('m_kt'), khatib: val('m_kb') } });
       return;
-    case 'saveDisplay': {
-      const d: DisplayConfig = { theme: val('d_theme') as DisplayConfig['theme'], dayTheme: val('d_day') as DisplayConfig['dayTheme'], nightTheme: val('d_night') as DisplayConfig['nightTheme'], numerals: val('d_num') as DisplayConfig['numerals'], clock24: checked('d_24'), showSeconds: checked('d_sec'), showLastThird: checked('d_lt'), rotateSeconds: intVal('d_rot'), weather: { enabled: checked('d_wx') }, sound: c.display.sound, look: c.display.look, layout: c.display.layout, orientation: c.display.orientation };
-      await op({ op: 'display', display: d });
+    case 'page': openPage(el.getAttribute('data-v') as Page); return;
+    case 'back': history.back(); return;
+    case 'undo': if (undoStep) undoStep(); undoStep = null; return;
+    case 'lib': S.lib = v as 'day'; render(); window.scrollTo(0, 0); return;
+    case 'pickDay': S.day = v; render(); return;
+    case 'dailyOn': await op({ op: 'contentPrefs', prefs: { ...c.contentPrefs, rotation: 'daily' } }, 'صار لكل يوم قائمة'); return;
+    case 'usual': await op({ op: 'contentPrefs', prefs: { ...c.contentPrefs, perPeriod: Math.max(1, Math.min(MAX_DAY_TEXTS, c.contentPrefs.perPeriod + Number(v))) } }, 'تم'); return;
+    case 'dayAuto': await saveDay(null, 'عاد الاختيار التلقائي'); return;
+    case 'dayAdd': S.sheet = { kind: 'day', data: null }; render(); return;
+    case 'daySwap': S.sheet = { kind: 'day', data: Number(v) }; render(); return;
+    case 'dayFilter': el.parentElement!.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b === el))); filterDaySheet(); return;
+    case 'dayWrite': S.sheet = { kind: 'content', data: { id: '', kind: 'hadith', text: '', source: '', status: 'active' }, day: S.day, swap: S.sheet!.data }; render(); return;
+    case 'dayCount':
+    case 'dayRemove':
+    case 'dayPick': {
+      const { items, spare } = dayTextsOf(S.day);
+      const ids = items.map((i) => i.id);
+      if (a === 'dayRemove') ids.splice(Number(v), 1);
+      else if (a === 'dayPick') { if (S.sheet!.data === null) ids.unshift(id); else ids[S.sheet!.data] = id; }
+      else if (v === '-1') ids.pop();
+      else if (spare.length) ids.push(spare[0]!.id);
+      else { toast('لا توجد نصوص أخرى لهذا اليوم. أضف من المكتبة', true); return; }
+      if (ids.length > MAX_DAY_TEXTS) { toast('الحد ' + digits(MAX_DAY_TEXTS, N()) + ' نصًا في اليوم', true); return; }
+      await saveDay(ids, a === 'dayRemove' || v === '-1' ? 'أُزيل من هذا اليوم' : a === 'dayPick' && S.sheet!.data !== null ? 'تم التبديل' : 'أُضيف إلى هذا اليوم');
       return;
     }
+    case 'themeMode': setDisplay({ ...c.display, theme: v === 'auto' ? 'auto' : onTvNow(c.display).theme }); return;
+    case 'pickTheme': setDisplay({ ...c.display, [key]: v }); return;
+    case 'pickNum': setDisplay({ ...c.display, numerals: v as DisplayConfig['numerals'] }); return;
+    case 'pickClock': setDisplay({ ...c.display, clock24: v === '24' }); return;
+    case 'upright': {
+      const up = v === 'yes';
+      if (up === (c.display.orientation !== 'landscape')) return;
+      const l: LayoutId = up ? 'v1' : 'a';
+      layoutPair = false;
+      setDisplay({ ...c.display, orientation: up ? 'portrait-right' : 'landscape', layout: { day: l, night: l } });
+      return;
+    }
+    case 'flip': setDisplay({ ...c.display, orientation: c.display.orientation === 'portrait-right' ? 'portrait-left' : 'portrait-right' }); return;
+    case 'layoutMode': {
+      layoutPair = v === 'auto';
+      const l = onTvNow(c.display).layout;
+      if (!layoutPair && c.display.layout.day !== c.display.layout.night) setDisplay({ ...c.display, layout: { day: l, night: l } }); else render();
+      return;
+    }
+    case 'pickLayout': setDisplay({ ...c.display, layout: key === 'both' ? { day: v as LayoutId, night: v as LayoutId } : { ...c.display.layout, [key]: v } }); return;
+    case 'pickFont': { const d = { ...c.display, look: { ...c.display.look, textFont: v as TextFont } }; void sendPreview(d, true); setDisplay(d); return; }
+    case 'pickLogo': setDisplay({ ...c.display, look: { ...c.display.look, logoPlacement: v as LookConfig['logoPlacement'] } }); return;
+    case 'pickTone': setDisplay({ ...c.display, sound: { ...c.display.sound, iqamaTone: v as IqamaTone } }); return;
+    case 'step': {
+      const now = key === 'rotateSeconds' ? c.display.rotateSeconds : c.display.look[key as 'adhkarSeconds'];
+      const next = Math.max(5, Math.min(key === 'adhkarSeconds' ? 120 : 300, now + Number(v)));
+      if (next !== now) setDisplay(withSetting(key, next));
+      return;
+    }
+    case 'resetLook': setDisplay({ ...c.display, rotateSeconds: 20, look: { ...defaultLook(), logoPlacement: c.display.look.logoPlacement, logoScale: c.display.look.logoScale } }); return;
     case 'demo':
       try {
         const j = await call('/api/demo', { scenario: el.getAttribute('data-k'), ramadan: checked('dm_ram'), friday: checked('dm_fri') });
         toast(j.delivered ? (el.getAttribute('data-k') === 'stop' ? 'انتهت التجربة' : 'تظهر الآن على الشاشة') : 'الشاشة غير متصلة الآن', !j.delivered);
       } catch (e) { toast((e as Error).message, true); }
       return;
-    case 'saveLook':
-    case 'resetLook': {
-      const d = a === 'resetLook' ? { ...c!.display, rotateSeconds: 20, look: { ...defaultLook(), logoPlacement: c!.display.look.logoPlacement, logoScale: c!.display.look.logoScale }, layout: { day: 'a' as LayoutId, night: 'a' as LayoutId } } : lookForm();
-      lookDirty = false;
-      await op({ op: 'display', display: d }, a === 'resetLook' ? 'عاد شكل العرض للافتراضي' : 'حُفظ شكل العرض');
-      void sendPreview(null);
-      return;
-    }
-    case 'cancelLook': {
-      lookDirty = false;
-      void sendPreview(null);
-      render();
-      toast('أُلغيت المعاينة');
-      return;
-    }
-    case 'saveSound':
-      await op({ op: 'display', display: { ...c.display, sound: { alertOn: checked('s_aon'), alertVolume: intVal('s_avol'), iqamaOn: checked('s_ion'), iqamaVolume: intVal('s_ivol'), iqamaTone: (val('s_itone') || 'woodtaps') as IqamaTone,
-        triggers: { adhan: checked('s_tadhan'), urgent: checked('s_turgent'), announcement: checked('s_tann'), iqamaSoon: checked('s_tsoon') } } } }, 'حُفظت الأصوات');
-      return;
     case 'testSound':
       try {
         const k = el.getAttribute('data-k');
-        const j = await call('/api/sound-test', { kind: k, volume: intVal(k === 'iqama' ? 's_ivol' : 's_avol'), tone: k === 'iqama' ? val('s_itone') : undefined });
+        const j = await call('/api/sound-test', { kind: k, volume: k === 'iqama' ? c.display.sound.iqamaVolume : c.display.sound.alertVolume, tone: k === 'iqama' ? c.display.sound.iqamaTone : undefined });
         toast(j.delivered ? 'تُعزف الآن على التلفاز' : 'الشاشة غير متصلة الآن', !j.delivered);
       } catch (e) { toast((e as Error).message, true); }
       return;
@@ -1057,7 +1340,7 @@ async function action(a: string, el: HTMLElement) {
 document.addEventListener('click', (e) => {
   const t = e.target as HTMLElement;
   const tabBtn = t.closest('[data-tab]') as HTMLElement | null;
-  if (tabBtn) { S.tab = tabBtn.getAttribute('data-tab') as Tab; LS.set('tab', S.tab); S.sheet = null; render(); window.scrollTo(0, 0); return; }
+  if (tabBtn) { S.tab = tabBtn.getAttribute('data-tab') as Tab; LS.set('tab', S.tab); S.sheet = null; if (S.page) { S.page = ''; history.replaceState(null, ''); } render(); window.scrollTo(0, 0); return; }
   const btn = t.closest('[data-a]') as HTMLElement | null;
   if (!btn) return;
   const a = btn.getAttribute('data-a')!;
@@ -1115,8 +1398,7 @@ document.addEventListener('change', (e) => {
 // Search filters rows in place (no re-render, so the keyboard stays open).
 document.addEventListener('input', (e) => {
   const t = e.target as HTMLInputElement;
-  const pct = t.getAttribute && t.getAttribute('data-pct');
-  if (pct) { const o = document.getElementById(pct); if (o) o.textContent = digits(t.value, N()) + '٪'; return; }
+  if (t.id === 'd_q') { filterDaySheet(); return; }
   if (t.id !== 'c_q') return;
   const q = t.value.trim().toLowerCase();
   document.querySelectorAll('.crow').forEach((r) => { (r as HTMLElement).style.display = !q || (r.getAttribute('data-q') || '').indexOf(q) >= 0 ? '' : 'none'; });

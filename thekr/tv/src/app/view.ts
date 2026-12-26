@@ -144,7 +144,7 @@ interface Card { key: string; html: string }
 
 function pickCtx(inp: ViewInput, st: DisplayState) {
   const c = inp.config;
-  return { settings: c.settings, prefs: c.contentPrefs, today: st.today, hijri: st.hijri, todayIso: st.today.date, now: inp.now };
+  return { settings: c.settings, prefs: c.contentPrefs, dayPlans: c.dayPlans, today: st.today, hijri: st.hijri, todayIso: st.today.date, now: inp.now };
 }
 
 function hasContent(inp: ViewInput, st: DisplayState): boolean {

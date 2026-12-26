@@ -4,7 +4,7 @@
 
 import type { ContentItem, ContentKind } from './content.js';
 import { LIBRARY } from './library.js';
-import { defaultSchedulePrefs, TAFSIR_CHOICES, type SchedulePrefs } from './scheduler.js';
+import { defaultSchedulePrefs, MAX_DAY_TEXTS, TAFSIR_CHOICES, type DayPlans, type SchedulePrefs } from './scheduler.js';
 import { CONTENT_CATEGORIES, DAY_CARD_IDS, OCCASIONS, type DayCardId } from './content.js';
 import { defaultDayReminders } from './days.js';
 import { buildDaySchedule, type DaySchedule } from './schedule.js';
@@ -191,6 +191,8 @@ export interface ThekrConfig {
   libraryPinned: string[];
   /** How the scheduler picks texts. */
   contentPrefs: SchedulePrefs;
+  /** Texts chosen by hand for single days; days without an entry are automatic. */
+  dayPlans: DayPlans;
   overrides: Override[];
   system: SystemConfig;
   /** Important-day reminder cards, each on or off (white days, Monday, Arafah…). */
@@ -226,6 +228,7 @@ export function defaultConfig(): ThekrConfig {
     libraryShown: [],
     libraryPinned: [],
     contentPrefs: defaultSchedulePrefs(),
+    dayPlans: {},
     overrides: [],
     iqamaChange: null,
     logo: null,
@@ -343,6 +346,18 @@ export function validateMosque(m: MosqueInfo): ValidationError[] {
   return [];
 }
 
+function isDayPlan(date: string, ids: unknown): boolean {
+  return /^\d{4}-\d{2}-\d{2}$/.test(date) && Array.isArray(ids) && ids.length >= 1 && ids.length <= MAX_DAY_TEXTS && ids.every((x) => typeof x === 'string' && x.length > 0 && x.length <= 200) && new Set(ids).size === ids.length;
+}
+
+/** A text that is hidden or deleted also leaves the days it was put on. */
+function dropFromDays(c: ThekrConfig, id: string) {
+  for (const k of Object.keys(c.dayPlans)) {
+    c.dayPlans[k] = c.dayPlans[k]!.filter((x) => x !== id);
+    if (!c.dayPlans[k]!.length) delete c.dayPlans[k];
+  }
+}
+
 /** Checks a whole config (used when a saved copy is loaded). */
 export function validateConfig(c: ThekrConfig): ValidationError[] {
   const e: ValidationError[] = [];
@@ -361,6 +376,8 @@ export function validateConfig(c: ThekrConfig): ValidationError[] {
   if (!Array.isArray(c.libraryShown) || c.libraryShown.length > 5000) e.push({ path: 'libraryShown', message: 'قيمة غير صحيحة' });
   if (!Array.isArray(c.libraryPinned) || c.libraryPinned.length > 500) e.push({ path: 'libraryPinned', message: 'قيمة غير صحيحة' });
   pre('contentPrefs', validateSchedulePrefs(c.contentPrefs));
+  const plans = c.dayPlans;
+  if (!plans || typeof plans !== 'object' || Object.keys(plans).length > 60 || !Object.keys(plans).every((k) => isDayPlan(k, plans[k]))) e.push({ path: 'dayPlans', message: 'نصوص الأيام غير صحيحة' });
   if (!Array.isArray(c.lessons) || c.lessons.length > 30) e.push({ path: 'lessons', message: 'الحد ٣٠ درسًا' });
   else c.lessons.forEach((l, i) => pre(`lessons.${i}`, validateLesson(l)));
   pre('tarawih', validateTarawih(c.tarawih));
@@ -412,6 +429,7 @@ export function upgradeChecked(raw: unknown): { config: ThekrConfig; errors: Val
     libraryShown: Array.isArray(r.libraryShown) ? r.libraryShown : [],
     libraryPinned: Array.isArray(r.libraryPinned) ? r.libraryPinned : [],
     contentPrefs: { ...defaultSchedulePrefs(), ...(r.contentPrefs || {}) },
+    dayPlans: r.dayPlans && typeof r.dayPlans === 'object' ? r.dayPlans : {},
     logo: isLogo(r.logo) ? r.logo : null,
     logo2: isLogo(r.logo2) ? r.logo2 : null,
     dayReminders: { ...defaultDayReminders(), ...(r.dayReminders && typeof r.dayReminders === 'object' ? r.dayReminders : {}) },
@@ -447,6 +465,8 @@ export type ConfigOp =
   | { op: 'content.show'; id: string; show: boolean }
   | { op: 'content.pin'; id: string; pinned: boolean }
   | { op: 'contentPrefs'; prefs: SchedulePrefs }
+  /** The texts of one day, in order; null = automatic again. */
+  | { op: 'dayPlan'; date: string; ids: string[] | null }
   | { op: 'override.add'; override: Override }
   | { op: 'override.clear'; date: string; prayer: PrayerId }
   | { op: 'devMode.renewed'; at: number }
@@ -576,6 +596,7 @@ export function applyOp(c: ThekrConfig, op: ConfigOp, now: number): OpResult {
     }
     case 'content.delete':
       n.content = n.content.filter((x) => x.id !== op.id);
+      dropFromDays(n, op.id);
       break;
     case 'content.pin': {
       if (LIBRARY.some((x) => x.id === op.id)) {
@@ -592,7 +613,17 @@ export function applyOp(c: ThekrConfig, op: ConfigOp, now: number): OpResult {
       errs = validateSchedulePrefs(op.prefs);
       n.contentPrefs = op.prefs;
       break;
+    case 'dayPlan': {
+      if (op.ids !== null && !isDayPlan(op.date, op.ids)) return fail('لكل يوم من نص واحد إلى ٥٠ نصًا', 'dayPlan');
+      const oldest = isoDate(Math.floor(now / DAY) - 2);
+      for (const k of Object.keys(n.dayPlans)) if (k < oldest) delete n.dayPlans[k];
+      if (op.ids === null) delete n.dayPlans[op.date];
+      else n.dayPlans[op.date] = op.ids;
+      if (Object.keys(n.dayPlans).length > 60) return fail('الحد ٦٠ يومًا معدّلًا', 'dayPlan');
+      break;
+    }
     case 'content.show': {
+      if (!op.show) dropFromDays(n, op.id);
       if (LIBRARY.some((x) => x.id === op.id)) {
         n.libraryHidden = n.libraryHidden.filter((x) => x !== op.id);
         n.libraryShown = n.libraryShown.filter((x) => x !== op.id);

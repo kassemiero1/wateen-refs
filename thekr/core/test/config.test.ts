@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   applyOp, defaultConfig, devModeStatus, lastThirdOfNight, publicConfig, upgradeConfig, validateConfig,
-  activeAnnouncements, themeFor, allContent, DEV_MODE_SESSION_MS, type ThekrConfig,
+  activeAnnouncements, themeFor, allContent, DEV_MODE_SESSION_MS, type ConfigOp, type ThekrConfig,
 } from '../src/config.js';
 import { buildDaySchedule } from '../src/schedule.js';
 import { ymdToEpochDay, DAY } from '../src/time.js';
@@ -260,4 +260,20 @@ test('important-day cards: dates, no-fast days, evening before, on/off', async (
   // Day texts are in the library and stay out of the usual rotation.
   const lib = m.allContent(c).filter((i) => i.dayCards && i.dayCards.includes('white'));
   assert.ok(lib.length >= 2);
+});
+
+test('day plans: saved per day, checked, returned to automatic, and cleaned up', () => {
+  const now = Date.UTC(2026, 11, 26, 12);
+  const run = (c: ThekrConfig, op: ConfigOp) => { const r = applyOp(c, op, now); assert.ok(r.ok, JSON.stringify(r)); return (r as { config: ThekrConfig }).config; };
+  let c = run(defaultConfig(), { op: 'dayPlan', date: '2026-12-26', ids: ['a', 'b'] });
+  c = run(c, { op: 'dayPlan', date: '2026-12-27', ids: ['a'] });
+  assert.deepEqual(c.dayPlans, { '2026-12-26': ['a', 'b'], '2026-12-27': ['a'] });
+  assert.equal(applyOp(c, { op: 'dayPlan', date: '2026-12-26', ids: [] }, now).ok, false);
+  assert.equal(applyOp(c, { op: 'dayPlan', date: '2026-12-26', ids: ['a', 'a'] }, now).ok, false);
+  const later = applyOp(c, { op: 'dayPlan', date: '2026-12-30', ids: ['z'] }, now + 4 * 86400000);
+  assert.ok(later.ok && Object.keys(later.config.dayPlans).join() === '2026-12-30');
+  c = run(c, { op: 'content.delete', id: 'a' });
+  assert.deepEqual(c.dayPlans, { '2026-12-26': ['b'] });
+  c = run(c, { op: 'dayPlan', date: '2026-12-26', ids: null });
+  assert.deepEqual(c.dayPlans, {});
 });

@@ -184,7 +184,7 @@ function openEvents() {
       }
     } else if (ev.type === 'preview') {
       // Live preview from the phone: shown, never saved. Ends after 2 minutes on its own.
-      if (ev.display && validateDisplay(ev.display).length === 0) preview = { display: ev.display, until: Date.now() + 120000 };
+      if (ev.display && validateDisplay(ev.display).length === 0) preview = { display: ev.display, until: Date.now() + (ev.saved ? 8000 : 120000), saved: !!ev.saved };
       else preview = null;
       lastFrameKeys = {};
       render();
@@ -194,6 +194,8 @@ function openEvents() {
     } else if (ev.type === 'sound' && (ev.kind === 'alert' || ev.kind === 'iqama')) {
       playSound(ev.kind, ev.kind === 'alert' ? (typeof ev.volume === 'number' ? ev.volume : config.display.sound.alertVolume) : (typeof ev.volume === 'number' ? ev.volume : config.display.sound.iqamaVolume), typeof ev.tone === 'string' ? ev.tone : config.display.sound.iqamaTone);
     } else if (ev.type === 'config' && ev.config) {
+      // A sample kept after saving follows the next change instead of hiding it.
+      if (preview && preview.saved && ev.config.display) preview.display = ev.config.display;
       if (ev.config.rev >= config.rev) { const old = config; saveConfig(upgradeConfig(ev.config)); announcementSound(old, config); }
     }
   };
@@ -271,7 +273,7 @@ function setHtml(id: string, key: string, html: string, fade = false) {
 
 const FONT_STACK: Record<string, string> = { amiri: "'Amiri', serif", naskh: "'Noto Naskh Arabic', 'Amiri', serif", scheherazade: "'Scheherazade New', 'Amiri', serif", plex: "'IBM Plex Sans Arabic', sans-serif" };
 let lastLook = '';
-let preview: { display: ThekrConfig['display']; until: number } | null = null;
+let preview: { display: ThekrConfig['display']; until: number; saved: boolean } | null = null;
 /** Font and size choices from the phone, as CSS variables. */
 function applyLook(l: ThekrConfig['display']['look']) {
   const key = JSON.stringify(l);
@@ -431,7 +433,7 @@ function render() {
   $('audioNote').classList.toggle('hidden', !((snd.alertOn || snd.iqamaOn) && audioBlocked()));
   const badge = document.getElementById('demoBadge')!;
   badge.classList.toggle('hidden', !demo && !preview);
-  if (preview && !demo) badge.textContent = 'معاينة من الجوال · لم تُحفظ بعد';
+  if (preview && !demo) badge.textContent = preview.saved ? 'حُفظ من الجوال' : 'معاينة من الجوال';
   if (demo) badge.textContent = 'وضع التجربة · ' + demoLabel(demo) + ' · ' + Math.max(0, Math.ceil((demo.endsAt - Date.now()) / 1000)) + ' ث · رجوع للإنهاء';
   if (realNow() < __THEKR_BUILT__) { badge.classList.remove('hidden'); badge.textContent = 'ساعة الجهاز غير صحيحة، فأوقات الصلاة قد تكون خاطئة. صل الجهاز بالإنترنت أو اضبط الساعة'; }
   let f: Frame;
@@ -628,7 +630,7 @@ function menuItems(): Item[] {
   const themes: (typeof config.display.theme)[] = ['auto', ...THEME_IDS];
   const cur = themes.indexOf(config.display.theme);
   const nextTheme = themes[(cur + 1) % themes.length]!;
-  const themeName = (t: string) => (t === 'auto' ? 'تلقائي (جدار نهارًا، سجّاد ليلًا)' : THEME_NAMES_AR[t as keyof typeof THEME_NAMES_AR]);
+  const themeName = (t: string) => (t === 'auto' ? THEME_NAMES_AR[config.display.dayTheme] + ' نهارًا، ' + THEME_NAMES_AR[config.display.nightTheme] + ' ليلًا' : THEME_NAMES_AR[t as keyof typeof THEME_NAMES_AR]);
   items.push({ label: 'المظهر', detail: themeName(config.display.theme), enabled: true, run: () => doOp({ op: 'display', display: { ...config.display, theme: nextTheme } }, 'المظهر: ' + themeName(nextTheme)) });
   if (isAndroid && androidService.autoStartNeedsPermission()) items.push({ label: 'فتح ذكر عند تشغيل الجهاز', detail: 'يحتاج إذن الظهور فوق التطبيقات', enabled: true, run: () => androidService.openAutoStartSettings() });
   items.push({

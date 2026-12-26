@@ -379,7 +379,7 @@ export function createThekrService(opts: ServiceOptions) {
     if (m === 'POST' && p === '/api/preview') {
       readJson(req, (err, body) => {
         const d = body && body.display && typeof body.display === 'object' ? body.display : null;
-        sendSse(state.appClients, { type: 'preview', display: d });
+        sendSse(state.appClients, { type: 'preview', display: d, saved: !!(body && body.saved) });
         json(res, 200, { ok: true, delivered: state.appClients.length > 0 });
       });
       return;

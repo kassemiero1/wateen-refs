@@ -27,6 +27,7 @@ export interface SchedulePrefs {
    * continuous: every enabled text takes turns all the time.
    * daily / weekly: a fixed set of `perPeriod` texts rotates for the whole day / week
    * (weeks start Saturday), then the next set. Texts tied to a time window still show in it.
+   * The manager can change the set of any one day (see dayTexts).
    */
   rotation: 'continuous' | 'daily' | 'weekly';
   perPeriod: number;
@@ -43,7 +44,7 @@ export const TAFSIR_NAMES_AR: Record<TafsirChoice, string> = {
 };
 
 export function defaultSchedulePrefs(): SchedulePrefs {
-  return { auto: true, categoriesOff: [], morningMinutesAfterSunrise: 120, suhoorMinutes: 60, rotation: 'continuous', perPeriod: 6, tafsir: 'mukhtasar', hadithExplanations: true };
+  return { auto: true, categoriesOff: [], morningMinutesAfterSunrise: 120, suhoorMinutes: 60, rotation: 'daily', perPeriod: 10, tafsir: 'mukhtasar', hadithExplanations: true };
 }
 
 export interface Windows { [k: string]: boolean }
@@ -108,7 +109,12 @@ export interface PickContext {
   hijri: { month: number; day: number };
   todayIso: string;
   now: number;
+  /** Texts the manager chose for single days: YYYY-MM-DD → item ids in order. */
+  dayPlans?: DayPlans;
 }
+
+export type DayPlans = Record<string, string[]>;
+export const MAX_DAY_TEXTS = 50;
 
 const ARABIC_DIGITS = '٠١٢٣٤٥٦٧٨٩';
 function ar(n: number): string { return String(n).replace(/[0-9]/g, (d) => ARABIC_DIGITS[+d]!); }
@@ -167,34 +173,24 @@ export function qaItems(items: readonly ContentItem[], settings: Settings, today
   return out;
 }
 
-/** Texts eligible for the normal centre panel right now, grouped. */
-export function contentGroups(all: readonly ContentItem[], ctx: PickContext, series: readonly ContentSeries[] = SERIES): Group[] {
-  const { prefs } = ctx;
-  const off = new Set(prefs.categoriesOff);
-  const shown = displayableContent(all, undefined, { hijriMonth: ctx.hijri.month, today: ctx.todayIso });
-  const virtual = seriesItems(all, series, { hijriMonth: ctx.hijri.month, todayIso: ctx.todayIso, epochDay: ctx.today.epochDay })
-    .concat(qaItems(shown.filter((i) => i.question && !(i.category && off.has(i.category))), ctx.settings, ctx.today, ctx.now));
-  const base = displayableContent(all, undefined, { hijriMonth: ctx.hijri.month, today: ctx.todayIso })
-    // Series parts show inside their series; questions show through qaItems.
-    .filter((i) => !i.seriesOnly && !i.question)
-    .concat(virtual)
-    .filter((i) => i.kind !== 'postPrayerAdhkar')
-    .filter((i) => !(i.category && off.has(i.category)))
+/** Whether a text can take a turn of its own in the centre panel. */
+function standsAlone(i: ContentItem): boolean {
+  return !i.seriesOnly && !i.question // shown through seriesItems and qaItems
+    && i.kind !== 'postPrayerAdhkar'
     // Post-prayer adhkar belong only to the adhkar screen.
-    .filter((i) => !(isDhikr(i) && i.occasions && i.occasions.length && i.occasions.every((o) => POST_PRAYER_OCCASIONS.includes(o))))
+    && !(isDhikr(i) && !!i.occasions && !!i.occasions.length && i.occasions.every((o) => POST_PRAYER_OCCASIONS.includes(o)))
     // Tafsir linked to an ayah shows under that ayah, not on its own.
-    .filter((i) => !i.forId)
-    // Adhan texts belong only to the adhan screen.
-    .filter((i) => !(i.occasions && i.occasions.includes('adhan')))
-    // Texts for the wait between adhan and iqama show on that screen only.
-    .filter((i) => !(i.occasions && i.occasions.includes('before_iqama')))
+    && !i.forId
+    // Texts for the adhan, and for the wait between adhan and iqama, show on those screens only.
+    && !(i.occasions && (i.occasions.includes('adhan') || i.occasions.includes('before_iqama')))
     // Important-day texts show on their day's card only.
-    .filter((i) => !(i.category === 'days'));
+    && i.category !== 'days';
+}
 
-  if (!prefs.auto) {
-    return base.length ? [{ key: 'all', items: sortStable(base, byPriority), weight: 1 }] : [];
-  }
-  const occ = activeOccasions(ctx.settings, prefs, ctx.today, ctx.hijri, ctx.now);
+const anyTime = (i: ContentItem) => !(i.occasions && i.occasions.length);
+
+/** Collects groups; each text goes to the first group that wants it. */
+function grouper() {
   const groups: Group[] = [];
   const used = new Set<string>();
   const add = (key: string, items: ContentItem[], weight: number) => {
@@ -202,11 +198,14 @@ export function contentGroups(all: readonly ContentItem[], ctx: PickContext, ser
     fresh.forEach((i) => used.add(i.id));
     if (fresh.length) groups.push({ key, items: fresh, weight });
   };
-  // Texts tied to a time window show only inside it, and get the most turns.
-  for (const o of OCCASIONS) if (occ.has(o)) add('occ:' + o, base.filter((i) => i.occasions && i.occasions.includes(o)), 3);
-  add('pinned', base.filter((i) => i.pinned && !(i.occasions && i.occasions.length)), 2);
-  add('month', base.filter((i) => i.months && i.months.length && !(i.occasions && i.occasions.length)), 2);
-  const general = base.filter((i) => !(i.occasions && i.occasions.length));
+  return { groups, add };
+}
+
+/** Texts not tied to a time of day: pinned, this month's, then each category in turn. */
+function addGeneral(add: (key: string, items: ContentItem[], weight: number) => void, base: ContentItem[]) {
+  const general = base.filter(anyTime);
+  add('pinned', general.filter((i) => i.pinned), 2);
+  add('month', general.filter((i) => i.months && i.months.length), 2);
   const cats = new Map<string, ContentItem[]>();
   for (const i of general) {
     const k = i.category || i.kind;
@@ -214,27 +213,89 @@ export function contentGroups(all: readonly ContentItem[], ctx: PickContext, ser
     cats.get(k)!.push(i);
   }
   for (const [k, items] of cats) add('cat:' + k, items, 1);
-  if (prefs.rotation === 'daily' || prefs.rotation === 'weekly') return periodGroups(groups, prefs, ctx.today.epochDay);
+}
+
+/** Texts eligible for the normal centre panel right now, grouped. */
+export function contentGroups(all: readonly ContentItem[], ctx: PickContext, series: readonly ContentSeries[] = SERIES): Group[] {
+  const { prefs } = ctx;
+  const off = new Set(prefs.categoriesOff);
+  const on = (i: ContentItem) => !(i.category && off.has(i.category));
+  const shown = displayableContent(all, undefined, { hijriMonth: ctx.hijri.month, today: ctx.todayIso }).filter(on);
+  const qa = qaItems(shown.filter((i) => i.question), ctx.settings, ctx.today, ctx.now);
+  const base = shown.filter(standsAlone)
+    .concat(seriesItems(all, series, { hijriMonth: ctx.hijri.month, todayIso: ctx.todayIso, epochDay: ctx.today.epochDay }).filter(on));
+  const byDay = prefs.rotation !== 'continuous';
+  const day = (): Group[] => {
+    const { items } = dayTexts(all, ctx.today, prefs, ctx.dayPlans, series);
+    return items.length ? [{ key: 'day', items, weight: 3 }] : [];
+  };
+
+  if (!prefs.auto) {
+    if (byDay) return day();
+    const items = base.concat(qa);
+    return items.length ? [{ key: 'all', items: sortStable(items, byPriority), weight: 1 }] : [];
+  }
+  const occ = activeOccasions(ctx.settings, prefs, ctx.today, ctx.hijri, ctx.now);
+  const { groups, add } = grouper();
+  // Texts tied to a time window show only inside it, and get the most turns.
+  for (const o of OCCASIONS) if (occ.has(o)) add('occ:' + o, base.filter((i) => i.occasions && i.occasions.includes(o)), 3);
+  if (byDay) {
+    add('cat:qa', qa, 1);
+    return groups.concat(day());
+  }
+  addGeneral(add, base.concat(qa));
   return groups;
 }
 
-/** Daily / weekly mode: replace the general groups by one fixed set for this day or week. */
-function periodGroups(groups: Group[], prefs: SchedulePrefs, epochDay: number): Group[] {
-  const occ = groups.filter((g) => g.key.startsWith('occ:'));
-  const general = groups.filter((g) => !g.key.startsWith('occ:'));
-  if (!general.length) return occ;
+/**
+ * The set of texts for one whole day (daily and weekly rotation), the same from midnight to
+ * midnight: the manager's list for that day, or else an automatic one that moves through the
+ * library day by day. `spare` holds the texts that would come next, for adding one more.
+ */
+export function dayTexts(all: readonly ContentItem[], day: DaySchedule, prefs: SchedulePrefs, plans: DayPlans | undefined, series: readonly ContentSeries[] = SERIES): { items: ContentItem[]; edited: boolean; spare: ContentItem[] } {
+  const off = new Set(prefs.categoriesOff);
+  const inSeries = seriesItems(all, series, { hijriMonth: day.hijri.month, todayIso: day.date, epochDay: day.epochDay });
+  const base = displayableContent(all, undefined, { hijriMonth: day.hijri.month, today: day.date }).filter(standsAlone)
+    .concat(inSeries).filter((i) => !(i.category && off.has(i.category)));
+  const { groups, add } = grouper();
+  if (prefs.auto) addGeneral(add, base); else add('all', base, 1);
+  const total = groups.reduce((s, g) => s + g.items.length, 0);
+  const take = Math.min(Math.max(1, prefs.perPeriod), total);
   // Saturday-based week number (weekday 6 = Saturday).
-  const period = prefs.rotation === 'daily' ? epochDay : Math.floor((epochDay - ((weekday(epochDay) + 1) % 7)) / 7);
-  const n = Math.max(1, prefs.perPeriod);
-  const total = general.reduce((s, g) => s + g.items.length, 0);
-  const take = Math.min(n, total);
+  const period = prefs.rotation === 'weekly' ? Math.floor((day.epochDay - ((weekday(day.epochDay) + 1) % 7)) / 7) : day.epochDay;
+  const plan = plans && plans[day.date];
+  // Enough beyond the list that one more can always be added.
+  const want = Math.min(total, (plan ? plan.length : take) + take + 1);
   const picked: ContentItem[] = [];
   const seen = new Set<string>();
-  for (let k = 0; picked.length < take && k < take * 20; k++) {
-    const p = pickContent(general, period * take + k);
+  for (let k = 0; picked.length < want && k < want * 20; k++) {
+    const p = pickContent(groups, period * take + k);
     if (p && !seen.has(p.item.id)) { seen.add(p.item.id); picked.push(p.item); }
   }
-  return occ.concat([{ key: prefs.rotation === 'daily' ? 'day' : 'week', items: picked, weight: 2 }]);
+  if (!plan) return { items: picked.slice(0, take), edited: false, spare: picked.slice(take) };
+  // A text the manager put on a day shows that day even if it is hidden or meant for another time.
+  const byId = new Map(all.filter((i) => i.text.trim() && i.source.trim()).concat(inSeries).map((i) => [i.id, i] as const));
+  const items = plan.map((id) => byId.get(id)).filter((x): x is ContentItem => !!x);
+  return { items, edited: true, spare: picked.filter((i) => !plan.includes(i.id)) };
+}
+
+/** What the manager can put on a day: every text that can stand alone, and that day's series. */
+export function dayChoices(all: readonly ContentItem[], day: DaySchedule, series: readonly ContentSeries[] = SERIES): ContentItem[] {
+  return all.filter((i) => standsAlone(i) && !!i.text.trim() && !!i.source.trim())
+    .concat(seriesItems(all, series, { hijriMonth: day.hijri.month, todayIso: day.date, epochDay: day.epochDay }));
+}
+
+/** Texts that show at their own time on this day (e.g. morning adhkar), counted by occasion. */
+export function timedTexts(all: readonly ContentItem[], settings: Settings, prefs: SchedulePrefs, day: DaySchedule): { occasion: Occasion; count: number }[] {
+  const off = new Set(prefs.categoriesOff);
+  const items = displayableContent(all, undefined, { hijriMonth: day.hijri.month, today: day.date }).filter((i) => !i.forId && !(i.category && off.has(i.category)));
+  const active = new Set<Occasion>(['adhan', 'before_iqama', 'after_fard']);
+  if (prefs.auto) {
+    const start = day.epochDay * 86400000 - settings.location.utcOffsetMinutes * 60000;
+    for (let m = 0; m < 1440; m += 15) activeOccasions(settings, prefs, day, day.hijri, start + m * 60000).forEach((o) => active.add(o));
+  }
+  return OCCASIONS.filter((o) => active.has(o))
+    .map((o) => ({ occasion: o, count: items.filter((i) => i.occasions && i.occasions.includes(o)).length })).filter((x) => x.count > 0);
 }
 
 /** Tafsir texts linked to this item (shown as its explanation), unless the tafsir section is off. */

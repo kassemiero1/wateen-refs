@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { activeOccasions, adhanTexts, contentGroups, defaultSchedulePrefs, pickContent, postPrayerAdhkar, sortStable, type PickContext } from '../src/scheduler.js';
+import { activeOccasions, adhanTexts, contentGroups, dayTexts, defaultSchedulePrefs, timedTexts, pickContent, postPrayerAdhkar, sortStable, type PickContext } from '../src/scheduler.js';
 import { importLibrary } from '../src/import.js';
 import { buildDaySchedule } from '../src/schedule.js';
 import { defaultSettings } from '../src/settings.js';
@@ -9,7 +9,7 @@ import { ymdToEpochDay, isoDate } from '../src/time.js';
 import type { ContentItem } from '../src/content.js';
 
 const S = defaultSettings();
-const P = defaultSchedulePrefs();
+const P = { ...defaultSchedulePrefs(), rotation: 'continuous' as const };
 const R = (y: number, m: number, d: number, hh: number, mm: number) => Date.UTC(y, m - 1, d, hh - 3, mm);
 function ctx(now: number): PickContext {
   const day = ymdToEpochDay(new Date(now + 3 * 3600000).getUTCFullYear(), new Date(now + 3 * 3600000).getUTCMonth() + 1, new Date(now + 3 * 3600000).getUTCDate());
@@ -192,4 +192,36 @@ test('sorting keeps equal items in order, even where Array.sort does not', () =>
   let out: { at: number; p: number }[];
   try { out = sortStable(list, (a, b) => a.p - b.p); } finally { Array.prototype.sort = native; }
   assert.deepEqual(out.map((x) => x.at), [0, 1, 2].flatMap((p) => list.filter((x) => x.p === p).map((x) => x.at)));
+});
+
+/* One day's texts: automatic, or the manager's own list. */
+const many = Array.from({ length: 40 }, (_, k) => it('h' + k, { category: k % 2 ? 'hadith' : 'adab' }))
+  .concat([it('dawn', { occasions: ['morning'] }), it('gone', { status: 'hidden' }), it('q', { category: 'qa', question: 'q?' })]);
+const dayOf = (d: number) => buildDaySchedule(S, ymdToEpochDay(2026, 12, d));
+const D = { ...P, rotation: 'daily' as const, perPeriod: 6 };
+const names = (x: { items: ContentItem[] }) => x.items.map((i) => i.id);
+
+test('a day has the asked number of texts, the same all day, and other ones the next day', () => {
+  const a = dayTexts(many, dayOf(16), D, undefined, []);
+  assert.equal(a.items.length, 6);
+  assert.equal(a.edited, false);
+  const inGroup = (h: number) => contentGroups(many, { ...ctx(R(2026, 12, 16, h, 30)), prefs: D }, []).find((g) => g.key === 'day')!.items.map((i) => i.id);
+  for (const h of [0, 5, 12, 18, 23]) assert.deepEqual(inGroup(h), names(a));
+  assert.ok(!names(dayTexts(many, dayOf(17), D, undefined, [])).some((x) => names(a).includes(x)));
+  assert.ok(!names(a).includes('dawn') && !names(a).includes('gone') && !names(a).includes('q'));
+});
+
+test('a list made by hand shows on its day only, in its order, with what was added by hand', () => {
+  const plans = { '2026-12-16': ['h3', 'gone', 'dawn', 'missing'] };
+  const a = dayTexts(many, dayOf(16), D, plans, []);
+  assert.deepEqual(names(a), ['h3', 'gone', 'dawn']);
+  assert.equal(a.edited, true);
+  assert.ok(a.spare.length > 0 && !a.spare.some((x) => plans['2026-12-16'].includes(x.id)));
+  assert.equal(dayTexts(many, dayOf(17), D, plans, []).edited, false);
+});
+
+test('texts with their own time are still there beside the day list', () => {
+  const keys = contentGroups(many, { ...ctx(R(2026, 12, 16, 5, 30)), prefs: D }, []).map((g) => g.key);
+  assert.ok(keys.includes('occ:morning') && keys.includes('day'));
+  assert.deepEqual(timedTexts(many, S, D, dayOf(16)), [{ occasion: 'morning', count: 1 }]);
 });

@@ -29,7 +29,9 @@ const copy = (from, to) => { fs.mkdirSync(path.dirname(to), { recursive: true })
 copy(path.join(root, 'src/app/index.html'), path.join(appDir, 'index.html'));
 copy(path.join(root, 'src/app/app.css'), path.join(appDir, 'app.css'));
 copy(path.join(root, 'src/phone/phone.html'), path.join(pubDir, 'phone.html'));
-copy(path.join(root, 'src/phone/phone.css'), path.join(pubDir, 'phone.css'));
+// The phone's small pictures of the TV use the TV's own theme colours.
+const themes = fs.readFileSync(path.join(root, 'src/app/app.css'), 'utf8').match(/^\.theme-.*$/gm).join('\n');
+fs.writeFileSync(path.join(pubDir, 'phone.css'), fs.readFileSync(path.join(root, 'src/phone/phone.css'), 'utf8') + '\n' + themes + '\n');
 
 // QR library (MIT) for the TV overlay.
 const qr = path.join(root, 'node_modules/qrcode-generator/dist/qrcode.js');

@@ -72,6 +72,43 @@ try {
 
   // Content: source required, then shown; hide works.
   await p.click('[data-tab=content]');
+  await p.waitForTimeout(200);
+  // One day's texts: see, add, swap, remove, more, undo, back to automatic.
+  const plan = () => tv.evaluate(() => { const v = Object.values(window.__thekr.config.dayPlans); return v[0] || null; });
+  const rows = () => p.locator('#dayList .dt').count();
+  check(await rows() === 10, 'today lists its 10 texts (' + await rows() + ')');
+  await p.screenshot({ path: path.join(out, 'phone-day.png'), fullPage: true });
+  await p.click('[data-a=dayCount][data-v="1"]'); await p.waitForTimeout(400);
+  check(await rows() === 11 && (await plan()).length === 11, 'plus adds one text to the day');
+  await p.click('.toast [data-a=undo]'); await p.waitForTimeout(400);
+  check(await rows() === 10 && await plan() === null, 'undo takes it back');
+  await p.click('[data-a=dayAdd]'); await p.waitForTimeout(200);
+  await p.fill('#d_q', 'الجار'); await p.click('[data-a=dayFilter][data-v=hadith]');
+  const found = await p.locator('.pk:not(.hidden)').count();
+  await p.screenshot({ path: path.join(out, 'phone-day-add.png') });
+  check(found > 0 && found < 40, 'search finds hadiths about the neighbour (' + found + ')');
+  const picked = await p.locator('.pk:not(.hidden)').first().getAttribute('data-id');
+  await p.locator('.pk:not(.hidden)').first().click(); await p.waitForTimeout(400);
+  check((await plan())[0] === picked && await rows() === 11, 'picked hadith is first on the day');
+  await p.click('#dayList [data-a=daySwap] >> nth=1'); await p.waitForTimeout(200);
+  const other = await p.locator('.pk').first().getAttribute('data-id');
+  await p.locator('.pk').first().click(); await p.waitForTimeout(400);
+  check((await plan())[1] === other && await rows() === 11, 'swap keeps the place and the number');
+  await p.click('#dayList [data-a=dayRemove] >> nth=1'); await p.waitForTimeout(400);
+  check(!(await plan()).includes(other) && await rows() === 10, 'remove takes one off');
+  await p.screenshot({ path: path.join(out, 'phone-day-edited.png'), fullPage: true });
+  await p.click('.days button >> nth=1'); await p.waitForTimeout(200);
+  check(await p.locator('[data-a=dayAuto]').count() === 0, 'tomorrow is untouched');
+  await p.click('.days button >> nth=0'); await p.waitForTimeout(200);
+  await p.click('[data-a=dayAuto]'); await p.waitForTimeout(400);
+  check(await plan() === null, 'the day goes back to automatic');
+  await p.click('[data-a=dayAdd]'); await p.click('[data-a=dayWrite]'); await p.waitForTimeout(200);
+  await p.fill('#c_text', '[نص اليوم]'); await p.click('[data-a=saveContent]'); await p.waitForTimeout(300);
+  check(await plan() === null, 'a written text without a source is refused here too');
+  await p.fill('#c_src', '[مصدر]'); await p.click('[data-a=saveContent]'); await p.waitForTimeout(900);
+  check((await plan() || []).length === 11, 'a written text joins the day');
+  await p.click('[data-a=lib][data-v=all]'); await p.click('[data-a=openContent]'); await p.click('[data-a=delContent]'); await p.click('[data-a=confirmYes]'); await p.waitForTimeout(500);
+  check((await plan() || []).length === 10, 'deleting a text takes it off its days');
   await p.click('[data-a=newContent]');
   await p.fill('#c_text', '[نص تجريبي للاختبار]');
   await p.click('[data-a=saveContent]');
@@ -116,26 +153,64 @@ try {
   const dm = await tv.evaluate(() => window.__thekr.config.system.devModeRenewedAt);
   check(typeof dm === 'number', 'Dev Mode renewal date reached the TV');
 
-  // Layout preview: choosing a layout shows on the TV before saving; cancel puts it back.
-  await p.selectOption('#lk_lday', 'c');
-  await p.selectOption('#lk_lnight', 'c');
-  await tv.waitForTimeout(900);
-  const lPrev = await tv.evaluate(() => document.getElementById('screen').className);
-  check(/layout-c/.test(lPrev), 'layout preview shows on the TV (' + lPrev + ')');
-  await p.click('[data-a=cancelLook]');
-  await tv.waitForTimeout(700);
-  const lBack = await tv.evaluate(() => document.getElementById('screen').className);
-  check(/layout-a/.test(lBack), 'cancel puts the layout back (' + lBack + ')');
+  const page = async (name) => { if (await p.locator('.back').count()) { await p.click('.back'); await p.waitForTimeout(150); } await p.click('[data-a=page][data-v=' + name + ']'); await p.waitForTimeout(150); };
+  const shot = async (name) => { await p.waitForTimeout(150); await p.screenshot({ path: path.join(out, 'phone-' + name + '.png'), fullPage: true }); };
+  const cls = (id) => tv.evaluate((x) => document.getElementById(x).className, id);
 
-  // Upright TV: the picture turns and an upright layout is used, live.
-  await p.selectOption('#lk_orient', 'portrait-right');
-  await tv.waitForTimeout(900);
-  const up = await tv.evaluate(() => ({ st: document.getElementById('stage').className, sc: document.getElementById('screen').className }));
-  check(/portrait/.test(up.st) && /layout-v1/.test(up.sc), 'upright TV preview turns the screen (' + up.sc + ')');
-  await p.click('[data-a=cancelLook]');
-  await tv.waitForTimeout(700);
-  const flat = await tv.evaluate(() => document.getElementById('stage').className);
-  check(!/portrait/.test(flat), 'cancel turns it back');
+  // Colours: a tap is saved and shown on the TV; only the lists that count are there.
+  await page('colors');
+  await shot('colors-pair');
+  check(await p.locator('.pics').count() === 2, 'day and night colours are two lists');
+  await p.click('[data-a=themeMode][data-v=one]');
+  await p.waitForTimeout(500);
+  check(await p.locator('.pics').count() === 1, 'one colour all day is one list');
+  await p.click('[data-a=pickTheme][data-v=hajar]');
+  await tv.waitForTimeout(1300);
+  check((await tv.evaluate(() => document.body.className)) === 'theme-hajar', 'tapped colour is on the TV');
+  await shot('colors-one');
+  await p.click('.toast [data-a=undo]');
+  await tv.waitForTimeout(1300);
+  check((await tv.evaluate(() => document.body.className)) !== 'theme-hajar', 'undo puts the colour back');
+  // Quick taps: the last one wins, none is lost.
+  for (const t of ['hajar', 'mihrab', 'jidar', 'sajjad']) await p.click('[data-a=pickTheme][data-v=' + t + ']');
+  await tv.waitForTimeout(1200);
+  check((await tv.evaluate(() => document.body.className)) === 'theme-sajjad' && await p.locator('[data-v=sajjad][aria-pressed=true]').count() === 1, 'after quick taps the last colour is on the TV and the phone');
+
+  // Clock and numbers.
+  await page('clock');
+  await p.click('[data-a=pickNum][data-v=latin]'); await p.click('[data-a=pickClock][data-v="24"]'); await p.click('[data-set=showSeconds]');
+  await tv.waitForTimeout(1200);
+  const clk = await tv.evaluate(() => [document.getElementById('clockHm').textContent, document.getElementById('clockMer').textContent, document.getElementById('clockSec').textContent]);
+  check(/^\d\d?:\d\d$/.test(clk[0]) && !clk[1] && !clk[2], 'numbers, 24 hours and no seconds reach the TV (' + clk.join('|') + ')');
+  await shot('clock');
+
+  // Layouts and an upright TV.
+  await page('layout');
+  await p.click('[data-a=pickLayout][data-v=c]');
+  await tv.waitForTimeout(1300);
+  check(/layout-c/.test(await cls('screen')), 'tapped layout is on the TV');
+  await shot('layout');
+  await p.click('[data-a=upright][data-v=yes]');
+  await tv.waitForTimeout(1300);
+  check(/portrait/.test(await cls('stage')) && /layout-v1/.test(await cls('screen')), 'upright TV turns the screen');
+  await p.click('[data-a=layoutMode][data-v=auto]');
+  await shot('layout-upright');
+  await p.click('[data-a=upright][data-v=no]');
+  await tv.waitForTimeout(1300);
+  check(!/portrait/.test(await cls('stage')), 'and back');
+
+  // Sizes: shown while dragging, saved on release.
+  await page('text');
+  await p.locator('[data-range=textScale]').evaluate((el) => { el.value = '130'; el.dispatchEvent(new Event('input', { bubbles: true })); });
+  await tv.waitForTimeout(1300);
+  check(await tv.locator('#demoBadge:not(.hidden)').count() === 1, 'size is previewed on the TV while dragging');
+  await p.locator('[data-range=textScale]').evaluate((el) => { el.value = '130'; el.dispatchEvent(new Event('change', { bubbles: true })); });
+  await p.click('[data-a=step][data-k=rotateSeconds][data-v="5"]');
+  await tv.waitForTimeout(1300);
+  const sz = await tv.evaluate(() => [window.__thekr.config.display.look.textScale, window.__thekr.config.display.rotateSeconds]);
+  check(sz[0] === 130 && sz[1] === 25, 'size and seconds are saved (' + sz.join(',') + ')');
+  await shot('text');
+  await page('mosque');
 
   // Logo: upload from the phone, resized there, shown on the TV.
   await p.setInputFiles('#logoFile', path.join(root, 'test/fixtures/sample-logo.png'));
@@ -148,12 +223,17 @@ try {
   const l2 = await tv.evaluate(() => (window.__thekr.config.logo2 || '').slice(0, 22));
   check(l2 === 'data:image/png;base64,', 'second colour version of the logo reaches the TV');
   await p.waitForTimeout(300);
-  await p.selectOption('#lk_logo', 'replace');
-  await tv.waitForTimeout(900);
-  const rep = await tv.evaluate(() => document.getElementById('mosque').className);
-  check(/logo-replace/.test(rep), 'logo placement preview reaches the TV');
-  await p.click('[data-a=cancelLook]');
+  await p.click('[data-a=pickLogo][data-v=replace]');
+  await tv.waitForTimeout(1300);
+  check(/logo-replace/.test(await cls('mosque')), 'logo placement reaches the TV (' + await cls('mosque') + ' / ' + await tv.evaluate(() => window.__thekr.config.display.look.logoPlacement) + ')');
+  await shot('mosque');
+  await p.click('[data-a=pickLogo][data-v=beside]');
   await tv.waitForTimeout(500);
+  await page('sound');
+  await p.click('[data-a=pickTone][data-v=alert]');
+  await tv.waitForTimeout(500);
+  check(await tv.evaluate(() => window.__thekr.config.display.sound.iqamaTone) === 'alert', 'iqama sound choice reaches the TV');
+  await shot('sound');
 
   // Sounds: preview from the phone plays on the TV.
   await p.click('[data-a=testSound][data-k=iqama]');
@@ -162,6 +242,8 @@ try {
   check(sl.includes('iqama'), 'sound preview reached the TV (' + sl.join(',') + ')');
 
   // Demo: Ramadan + prayer from the phone.
+  await page('try');
+  await shot('try');
   await p.check('#dm_ram');
   await p.click('[data-a=demo][data-k=adhan]');
   await tv.waitForTimeout(5500);
