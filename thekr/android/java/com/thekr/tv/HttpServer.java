@@ -55,7 +55,10 @@ class HttpServer {
 
   /** Returns "" or an error code as Node names it. */
   synchronized String listen(int port) {
-    close(); // the page was reloaded: its old server is gone
+    // The page was reloaded (after an update). Keep the open port: closing it first can leave it
+    // busy for a moment, and the panel would move to another port than the phones have saved.
+    if (socket != null && socket.getLocalPort() == port) { dropConnections(); return ""; }
+    close();
     try {
       ServerSocket s = new ServerSocket();
       s.setReuseAddress(true);
@@ -75,8 +78,10 @@ class HttpServer {
   synchronized void close() {
     if (socket != null) { try { socket.close(); } catch (IOException e) { /* closed */ } }
     socket = null;
-    for (Connection c : connections.values()) c.parts.add(END);
+    dropConnections();
   }
+
+  private void dropConnections() { for (Connection c : connections.values()) c.parts.add(END); }
 
   private void accept(ServerSocket s) {
     while (!s.isClosed()) {

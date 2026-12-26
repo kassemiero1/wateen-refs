@@ -530,8 +530,15 @@ function announcementSound(oldC: ThekrConfig, newC: ThekrConfig) {
   if (newC.announcements.some((a) => a.enabled && !old.has(a.id))) playSound('alert', s.alertVolume);
 }
 
+let drawnAt = -Infinity;
+let drawError = '';
 function loop() {
-  render();
+  // One failed drawing must never stop the clock.
+  try { render(); drawnAt = performance.now(); drawError = ''; } catch (e) {
+    const what = String((e as Error).message || e);
+    if (what !== drawError) addEvent(health, { at: Date.now(), type: 'drawError', detail: what });
+    drawError = what;
+  }
   const t = Date.now();
   setTimeout(loop, 1000 - (t % 1000) + 5);
 }
@@ -659,7 +666,7 @@ let workingSince = 0;
 /** Every 15 s on Android: confirms that this copy works, and starts a waiting update when it is quiet. */
 function updateTick() {
   // The screen draws and the phone panel's service answers.
-  if (!lastFrame || connState !== 'ok') { workingSince = 0; return; }
+  if (!lastFrame || performance.now() - drawnAt > 5000 || connState !== 'ok') { workingSince = 0; return; }
   if (!workingSince) { workingSince = performance.now(); return; }
   if (performance.now() - workingSince < 40000) return;
   const u = androidService.updateStatus();
@@ -672,12 +679,17 @@ function updateTick() {
   if (goodMoment({ hour, normalScreen: st.mode === 'normal', inUse, msToNext: st.countdownTo - t }, Date.now() - (u.nextSince || Date.now()))) startUpdate();
 }
 
+let lastQr = { text: '', svg: '' };
+/** Empty when it can't be drawn: the menu still shows the link itself. */
 function qrSvg(text: string) {
-  if (typeof qrcode !== 'function') return '';
-  const q = qrcode(0, 'M');
-  q.addData(text);
-  q.make();
-  return q.createSvgTag({ cellSize: 8, margin: 2, scalable: true });
+  if (lastQr.text === text) return lastQr.svg;
+  try {
+    const q = qrcode(0, 'M');
+    q.addData(text);
+    q.make();
+    lastQr = { text, svg: q.createSvgTag({ cellSize: 8, margin: 2, scalable: true }) };
+    return lastQr.svg;
+  } catch (e) { return ''; }
 }
 
 function fmtDur(ms: number) {
@@ -717,16 +729,18 @@ function renderOverlay() {
     (url ? '<div class="ov-url">' + esc(url) + '</div>' : '<div class="ov-hint">' + (connState === 'ok' ? 'التلفاز غير متصل بالشبكة' : 'الخدمة غير متصلة بعد') + '</div>') +
     '<div class="ov-hint">امسح الرمز بكاميرا الجوال وهو على نفس شبكة المسجد. ' + (config.system.pinHash ? 'أدخل الرمز السري.' : 'أول جوال يضع الرمز السري.') + '</div></div>';
   let mainHtml = '';
+  let long = false;
   if (overlayPage === 'diag') mainHtml = diagHtml();
   else {
     const items = menuItems();
     if (sel >= items.length) sel = items.length - 1;
+    long = items.length > 9;
     mainHtml = '<div class="ov-title">إعدادات سريعة</div>' + items.map((it, i) =>
       '<div class="ov-item' + (i === sel ? ' sel' : '') + (it.enabled ? '' : ' off') + '"><span>' + esc(confirmIdx === i ? 'اضغط OK مرة أخرى للتأكيد' : it.label) + '</span>' +
       (it.detail ? '<span class="d">' + esc(it.detail) + '</span>' : '') + '</div>').join('') +
       '<div class="ov-small">الأسهم للتنقل · OK للاختيار · رجوع للإغلاق</div>';
   }
-  const html = '<div class="ov">' + side + '<div class="ov-main">' + mainHtml + '</div></div>';
+  const html = '<div class="ov">' + side + '<div class="ov-main' + (long ? ' long' : '') + '">' + mainHtml + '</div></div>';
   if (lastFrameKeys['overlay'] !== html) { lastFrameKeys['overlay'] = html; el.innerHTML = html; fixFlexGaps(el); }
 }
 

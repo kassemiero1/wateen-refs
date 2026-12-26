@@ -1,7 +1,6 @@
 // Soft tones made in the browser (no audio files, no adhan audio):
 // - alert: two short light beeps (adhan time, urgent message);
-// - iqama: a longer tune chosen on the phone (two chimes by default, ding-dong, or the older chime),
-//   all clearly different from the alert.
+// - iqama: chosen on the phone: two wooden taps (default), the alert's own beeps, ding-dong, or the older chime.
 
 let ctx: AudioContext | null = null;
 
@@ -35,13 +34,13 @@ export function stopSounds() {
 /** True when sound is enabled but the browser has not allowed audio yet. */
 export function audioBlocked(): boolean { return !!ctx && ctx.state !== 'running'; }
 
-function tone(ac: AudioContext, freq: number, start: number, dur: number, gain: number, type: OscillatorType) {
+function tone(ac: AudioContext, freq: number, start: number, dur: number, gain: number, type: OscillatorType, attack = 0.015) {
   const o = ac.createOscillator();
   const g = ac.createGain();
   o.type = type;
   o.frequency.value = freq;
   g.gain.setValueAtTime(0.0001, start);
-  g.gain.exponentialRampToValueAtTime(gain, start + 0.015);
+  g.gain.exponentialRampToValueAtTime(gain, start + attack);
   g.gain.exponentialRampToValueAtTime(0.0001, start + dur);
   o.connect(g).connect(ac.destination);
   o.start(start);
@@ -52,19 +51,18 @@ function tone(ac: AudioContext, freq: number, start: number, dur: number, gain: 
 /** Last sounds requested (for the diagnostics screen and automated tests). */
 export const soundLog: { at: number; kind: string; played: boolean }[] = [];
 
-export function playSound(kind: 'alert' | 'iqama', volume: number, iqamaTone = 'twochimes') {
+export function playSound(kind: 'alert' | 'iqama', volume: number, iqamaTone = 'woodtaps') {
   const ok = playSoundInner(kind, volume, iqamaTone);
   soundLog.push({ at: Date.now(), kind, played: ok });
   if (soundLog.length > 20) soundLog.shift();
   return ok;
 }
 
-/** A struck bell: a fundamental with inharmonic partials and a long fade. */
-function bell(ac: AudioContext, freq: number, start: number, v: number) {
-  tone(ac, freq, start, 2.6, v, 'sine');
-  tone(ac, freq * 2, start, 1.6, v * 0.45, 'sine');
-  tone(ac, freq * 2.76, start, 1.1, v * 0.25, 'sine');
-  tone(ac, freq * 5.4, start, 0.5, v * 0.1, 'sine');
+/** A knock on a hollow wooden block: a hard, very short start and a quick dull ring. */
+function woodTap(ac: AudioContext, start: number, v: number) {
+  tone(ac, 620, start, 0.22, v * 1.1, 'sine', 0.002);
+  tone(ac, 620 * 1.52, start, 0.11, v * 0.55, 'sine', 0.002);
+  tone(ac, 620 * 2.75, start, 0.05, v * 0.35, 'triangle', 0.001);
 }
 
 function playSoundInner(kind: 'alert' | 'iqama', volume: number, iqamaTone: string) {
@@ -73,7 +71,7 @@ function playSoundInner(kind: 'alert' | 'iqama', volume: number, iqamaTone: stri
   stopSounds();
   const v = Math.min(1, volume / 100) * 0.5;
   const t = ac.currentTime + 0.05;
-  if (kind === 'alert') {
+  if (kind === 'alert' || iqamaTone === 'alert') {
     tone(ac, 880, t, 0.16, v, 'sine');
     tone(ac, 880, t + 0.28, 0.16, v, 'sine');
   } else if (iqamaTone === 'dingdong') {
@@ -84,9 +82,8 @@ function playSoundInner(kind: 'alert' | 'iqama', volume: number, iqamaTone: stri
     tone(ac, 523.25, t + 0.45, 0.9, v, 'triangle');
     tone(ac, 392.0, t + 0.9, 1.4, v, 'triangle');
   } else {
-    // Two chimes: the same bell note struck twice.
-    bell(ac, 659.25, t, v * 0.8);
-    bell(ac, 659.25, t + 1.2, v * 0.8);
+    woodTap(ac, t, v);
+    woodTap(ac, t + 0.55, v);
   }
   return true;
 }

@@ -140,10 +140,10 @@ export function validateLook(l: LookConfig): ValidationError[] {
   return e;
 }
 
-export type IqamaTone = 'twochimes' | 'dingdong' | 'chime';
-export const IQAMA_TONES: readonly IqamaTone[] = ['twochimes', 'dingdong', 'chime'];
+export type IqamaTone = 'woodtaps' | 'alert' | 'dingdong' | 'chime';
+export const IQAMA_TONES: readonly IqamaTone[] = ['woodtaps', 'alert', 'dingdong', 'chime'];
 export const IQAMA_TONE_NAMES_AR: Record<IqamaTone, string> = {
-  twochimes: 'رنّتان متتاليتان', dingdong: 'نغمتان: عالية ثم منخفضة', chime: 'ثلاث نغمات هابطة (السابقة)',
+  woodtaps: 'نقرتان على الخشب', alert: 'مثل تنبيه الأذان', dingdong: 'نغمتان: عالية ثم منخفضة', chime: 'ثلاث نغمات هابطة (السابقة)',
 };
 
 export interface SoundConfig {
@@ -215,7 +215,7 @@ export function defaultConfig(): ThekrConfig {
       theme: 'auto', dayTheme: 'jidar', nightTheme: 'sajjad',
       numerals: 'arabic', clock24: false, showSeconds: true, showLastThird: true,
       rotateSeconds: 20, weather: { enabled: true }, look: defaultLook(), layout: { day: 'a', night: 'a' }, orientation: 'landscape',
-      sound: { alertOn: true, alertVolume: 50, iqamaOn: true, iqamaVolume: 60, iqamaTone: 'twochimes', triggers: { adhan: true, urgent: true, announcement: false, iqamaSoon: false } },
+      sound: { alertOn: true, alertVolume: 50, iqamaOn: true, iqamaVolume: 60, iqamaTone: 'woodtaps', triggers: { adhan: true, urgent: true, announcement: false, iqamaSoon: false } },
     },
     announcements: [],
     lessons: [],

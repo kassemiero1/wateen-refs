@@ -633,7 +633,7 @@ function tabMore() {
     chk('s_tann', sd.triggers.announcement, 'إضافة إعلان جديد') + chk('s_tsoon', sd.triggers.iqamaSoon, 'قبل الإقامة بدقيقة') +
     '<button class="btn ghost small" data-a="testSound" data-k="alert">جرّب نغمة التنبيه</button>' +
     '<h2>نغمة الإقامة</h2><p class="help">أطول من التنبيه ومختلفة عنه تمامًا. تُعزف عند الإقامة فقط. اختر نغمة واضغط «جرّب» لسماعها على التلفاز.</p>' + chk('s_ion', sd.iqamaOn, 'مفعّلة') +
-    '<label class="f">النغمة<select id="s_itone">' + IQAMA_TONES.map((t) => '<option value="' + t + '"' + ((sd.iqamaTone || 'twochimes') === t ? ' selected' : '') + '>' + IQAMA_TONE_NAMES_AR[t] + '</option>').join('') + '</select></label>' +
+    '<label class="f">النغمة<select id="s_itone">' + IQAMA_TONES.map((t) => '<option value="' + t + '"' + ((sd.iqamaTone || 'woodtaps') === t ? ' selected' : '') + '>' + IQAMA_TONE_NAMES_AR[t] + '</option>').join('') + '</select></label>' +
     '<label class="f">المستوى<input id="s_ivol" type="range" min="0" max="100" step="5" value="' + sd.iqamaVolume + '"></label>' +
     '<button class="btn ghost small" data-a="testSound" data-k="iqama">جرّب نغمة الإقامة</button>' +
     '<button class="btn primary" data-a="saveSound">حفظ الأصوات</button></div></section>';
@@ -983,7 +983,7 @@ async function action(a: string, el: HTMLElement) {
       return;
     }
     case 'saveSound':
-      await op({ op: 'display', display: { ...c.display, sound: { alertOn: checked('s_aon'), alertVolume: intVal('s_avol'), iqamaOn: checked('s_ion'), iqamaVolume: intVal('s_ivol'), iqamaTone: (val('s_itone') || 'twochimes') as IqamaTone,
+      await op({ op: 'display', display: { ...c.display, sound: { alertOn: checked('s_aon'), alertVolume: intVal('s_avol'), iqamaOn: checked('s_ion'), iqamaVolume: intVal('s_ivol'), iqamaTone: (val('s_itone') || 'woodtaps') as IqamaTone,
         triggers: { adhan: checked('s_tadhan'), urgent: checked('s_turgent'), announcement: checked('s_tann'), iqamaSoon: checked('s_tsoon') } } } }, 'حُفظت الأصوات');
       return;
     case 'testSound':
