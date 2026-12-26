@@ -1,7 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
   <string name="app_name">ذكر</string>
-  <string name="update_url" translatable="false">https://github.com/kassemiero1/wateen-refs/releases/download/boxes/update.json</string>
+  <!-- Where update.json may be, tried in order. Installed boxes keep these: never delete the branch. -->
+  <string-array name="update_addresses" translatable="false">
+    <item>https://raw.githubusercontent.com/kassemiero1/wateen-refs/claude/project-thread-otq72y/box-updates/update.json</item>
+    <item>https://github.com/kassemiero1/wateen-refs/releases/download/boxes/update.json</item>
+  </string-array>
   <style name="App" parent="@android:style/Theme.Material.NoActionBar">
     <item name="android:windowFullscreen">true</item>
     <item name="android:windowBackground">@android:color/black</item>

@@ -1,7 +1,8 @@
-// Makes the files for an online update of the boxes, in dist-update/.
+// Makes the files for an online update of the boxes, in box-updates/ at the top of the repository
+// (or in THEKR_UPDATE_DIR). Committing and pushing that folder to the branch in BASE publishes it.
 //   node publish.mjs [--app]
-// Raise the version in ../tv/package.json first: boxes only take higher versions. Upload the
-// files to the GitHub release "boxes", update.json last (it names the others).
+// Raise the version in ../tv/package.json first: boxes only take higher versions. Commit
+// all files together: update.json names the others.
 //   --app  also offers a new APK (build it first with build.mjs, without a mosque name). Needed
 //          when java/, res/ or AndroidManifest.xml changed; somebody must then press Install on the
 //          box, so prefer page updates.
@@ -15,15 +16,18 @@ import { buildPages, versionInfo } from './pages.mjs';
 
 const NEEDS_APP = 500; // 0.5.0
 const ANNOUNCED_APP = path.join(path.dirname(fileURLToPath(import.meta.url)), 'announced-app.json');
-const BASE = process.env.THEKR_UPDATE_BASE || 'https://github.com/kassemiero1/wateen-refs/releases/download/boxes/';
+const BASE = process.env.THEKR_UPDATE_BASE || 'https://raw.githubusercontent.com/kassemiero1/wateen-refs/claude/project-thread-otq72y/box-updates/';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
-const out = path.join(root, 'dist-update');
+const out = path.resolve(process.env.THEKR_UPDATE_DIR || path.join(root, '../../box-updates'));
 const www = path.join(out, 'www');
 const { version, code } = versionInfo();
 const sha256 = (f) => crypto.createHash('sha256').update(fs.readFileSync(f)).digest('hex');
 
-fs.rmSync(out, { recursive: true, force: true });
+// Old files go, except an app still on offer.
+const offered = !process.argv.includes('--app') && fs.existsSync(ANNOUNCED_APP) ? path.basename(JSON.parse(fs.readFileSync(ANNOUNCED_APP, 'utf8')).url) : '';
+fs.mkdirSync(out, { recursive: true });
+for (const f of fs.readdirSync(out)) if (f !== offered) fs.rmSync(path.join(out, f), { recursive: true });
 fs.mkdirSync(www, { recursive: true });
 await buildPages(www, { version, code });
 const zip = `page-${version}.zip`;

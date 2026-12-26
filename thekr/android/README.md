@@ -14,7 +14,8 @@ version in `../tv/package.json`. The key is not in this repository.
 
 ## Online updates
 
-Boxes look for `update.json` in the GitHub release `boxes` two minutes after start and every six hours.
+Boxes look for `box-updates/update.json` on the branch named in `res/values/values.xml` (never delete that
+branch) two minutes after start and every six hours.
 It is signed with the app's key; anything unsigned, damaged or older is refused.
 
 - **Pages** (screens, texts, phone panel and its service) install by themselves. `Site.java` starts a
@@ -24,4 +25,4 @@ It is signed with the app's key; anything unsigned, damaged or older is refused.
   somebody to press Install.
 
 To publish: raise the version in `../tv/package.json`, run `node publish.mjs` with the same signing
-variables as `build.mjs`, and upload `dist-update/` to the release, `update.json` last.
+variables as `build.mjs`, and push the changed `box-updates/` folder to that branch in one commit.

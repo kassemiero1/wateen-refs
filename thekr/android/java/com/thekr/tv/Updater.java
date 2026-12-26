@@ -24,6 +24,9 @@ import java.security.MessageDigest;
 import java.security.Signature;
 import java.security.cert.Certificate;
 import java.security.cert.CertificateFactory;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import javax.net.ssl.HttpsURLConnection;
@@ -87,15 +90,7 @@ class Updater {
   }
 
   private void look() throws IOException, GeneralSecurityException, JSONException {
-    String source = state.getString("source", context.getString(R.string.update_url));
-    JSONObject signed;
-    try (InputStream in = open(source)) { signed = new JSONObject(Files.text(in)); }
-    byte[] text = Base64.decode(signed.getString("text"), Base64.DEFAULT);
-    Signature check = Signature.getInstance("SHA256withRSA");
-    check.initVerify(asset("update-cert.der").getPublicKey());
-    check.update(text);
-    if (!check.verify(Base64.decode(signed.getString("signature"), Base64.DEFAULT))) throw new GeneralSecurityException("bad signature");
-    JSONObject update = new JSONObject(new String(text, Files.UTF8));
+    JSONObject update = signedUpdate();
 
     // Lets a signed update move later ones to another address.
     if (update.has("source")) state.edit().putString("source", update.getString("source")).apply();
@@ -122,6 +117,28 @@ class Updater {
       zip.delete();
       Files.delete(fresh);
     }
+  }
+
+  /** From the first address that has a genuine one. */
+  private JSONObject signedUpdate() throws IOException, GeneralSecurityException, JSONException {
+    List<String> addresses = new ArrayList<>(Arrays.asList(context.getResources().getStringArray(R.array.update_addresses)));
+    String moved = state.getString("source", null);
+    if (moved != null) addresses.add(0, moved);
+    Exception first = null;
+    for (String address : addresses) {
+      try (InputStream in = open(address)) {
+        JSONObject signed = new JSONObject(Files.text(in));
+        byte[] text = Base64.decode(signed.getString("text"), Base64.DEFAULT);
+        Signature check = Signature.getInstance("SHA256withRSA");
+        check.initVerify(asset("update-cert.der").getPublicKey());
+        check.update(text);
+        if (!check.verify(Base64.decode(signed.getString("signature"), Base64.DEFAULT))) throw new GeneralSecurityException("bad signature");
+        return new JSONObject(new String(text, Files.UTF8));
+      } catch (IOException | GeneralSecurityException | JSONException | RuntimeException e) {
+        if (first == null) first = e;
+      }
+    }
+    throw new IOException(String.valueOf(first), first);
   }
 
   private int appCode() {
