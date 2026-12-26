@@ -14,7 +14,8 @@ const pubDir = path.join(svcDir, 'public');
 fs.rmSync(dist, { recursive: true, force: true });
 for (const d of [appDir, svcDir, pubDir]) fs.mkdirSync(d, { recursive: true });
 
-const define = { __THEKR_VERSION__: JSON.stringify(VERSION) };
+// thekr/android/build.mjs builds the same sources with platform "android".
+const define = { __THEKR_VERSION__: JSON.stringify(VERSION), __THEKR_PLATFORM__: '"lg"', __THEKR_BUILT__: '0' };
 
 // TV app: webOS 25 is Chromium 120; es2017 keeps older LG models possible later.
 await esbuild.build({ entryPoints: [path.join(root, 'src/app/main.ts')], bundle: true, format: 'iife', target: ['es2017'], outfile: path.join(appDir, 'app.js'), define, legalComments: 'eof', logLevel: 'warning' });

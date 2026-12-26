@@ -1,0 +1,5 @@
+{
+  "extends": "../../tv/tsconfig.json",
+  "compilerOptions": { "typeRoots": ["../../tv/node_modules/@types"], "types": ["node"] },
+  "include": ["**/*.ts"]
+}

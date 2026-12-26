@@ -357,7 +357,10 @@ function fmtSkew(ms: number) {
   return digits(Math.round(a / 1000), n) + ' ثانية';
 }
 
+declare const __THEKR_PLATFORM__: 'lg' | 'android';
+
 function devModeCard(onlyWhenWarn: boolean) {
+  if (__THEKR_PLATFORM__ !== 'lg') return ''; // LG's Developer Mode only
   const c = S.config!;
   const n = N();
   const dm = devModeStatus(c.system.devModeRenewedAt, tvNow());
@@ -646,7 +649,7 @@ function tabMore() {
   const demos: [string, string][] = [['tour', 'جولة على كل الحالات'], ['adhan', 'الأذان'], ['iqamaCountdown', 'العد للإقامة'], ['iqama', 'الإقامة'], ['prayer', 'الصلاة قائمة'], ['adhkar', 'أذكار بعد الصلاة'], ['friday', 'خطبة الجمعة'], ['ramadan', 'رمضان'], ['night', 'المظهر الليلي'], ['suhoor', 'ليل رمضان (السحور)'], ['urgent', 'رسالة سريعة'], ['quickMsgPrayer', 'رسالة أثناء الصلاة'], ['iqamaChange', 'لافتة تغيّر الإقامة'], ['devMode', 'تنبيه وضع المطوّر']];
   h += '<section class="s"><h3>وضع التجربة</h3><div class="card"><p>اعرض أي حالة على الشاشة الآن لمدة دقيقة لتجربتها، مع أصواتها. اختر «في يوم من رمضان» أو «في يوم جمعة» لتراها في ذلك اليوم (مثل: رمضان + الصلاة قائمة). لا يغيّر الإعدادات ولا الأوقات الحقيقية. الجولة تعرض كل الحالات تباعًا (نحو ٣ دقائق).</p>' +
     '<label class="chk"><input id="dm_ram" type="checkbox">في يوم من رمضان</label><label class="chk"><input id="dm_fri" type="checkbox">في يوم جمعة</label>' +
-    '<div class="grid2">' + demos.map(([k, n]) => '<button class="btn ghost small" data-a="demo" data-k="' + k + '">' + n + '</button>').join('') + '</div>' +
+    '<div class="grid2">' + demos.filter(([k]) => __THEKR_PLATFORM__ === 'lg' || k !== 'devMode').map(([k, n]) => '<button class="btn ghost small" data-a="demo" data-k="' + k + '">' + n + '</button>').join('') + '</div>' +
     '<button class="btn danger small" data-a="demo" data-k="stop">إنهاء التجربة</button></div></section>';
   h += healthCard();
   h += '<section class="s"><h3>الأمان</h3><div class="card"><button class="btn ghost" data-a="changePin">تغيير الرمز السري</button><button class="btn ghost" data-a="logout">تسجيل الخروج من هذا الجوال</button>' +

@@ -3,9 +3,14 @@ package com.thekr.tv;
 import android.annotation.TargetApi;
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.ActivityNotFoundException;
 import android.content.DialogInterface;
+import android.content.Intent;
+import android.content.SharedPreferences;
 import android.graphics.Color;
+import android.net.Uri;
 import android.os.Bundle;
+import android.provider.Settings;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.WindowManager;
@@ -22,6 +27,7 @@ public class MainActivity extends Activity {
   private static final int OLDEST_ENGINE = 51;
 
   private WebView web;
+  private HttpServer http;
 
   @Override
   protected void onCreate(Bundle saved) {
@@ -53,7 +59,35 @@ public class MainActivity extends Activity {
       message("عارض الويب في هذا الجهاز قديم (الإصدار " + engine + "). حدّث Android System WebView من متجر التطبيقات ثم افتح ذكر من جديد.");
       return;
     }
+    http = new HttpServer(getAssets(), (id, type) -> runOnUiThread(() -> {
+      if (http != null) web.evaluateJavascript("window.__thekrHttp && __thekrHttp(" + id + ",'" + type + "')", null);
+    }));
+    web.addJavascriptInterface(new Host(this, http, String.valueOf(engine)), "ThekrHost");
     web.loadUrl("file:///android_asset/www/index.html");
+    offerAutoStart();
+  }
+
+  /** Asks once; later it stays in the Thekr menu. */
+  private void offerAutoStart() {
+    SharedPreferences seen = getPreferences(MODE_PRIVATE);
+    if (!BootReceiver.needsPermission(this) || seen.getBoolean("autoStartOffered", false)) return;
+    seen.edit().putBoolean("autoStartOffered", true).apply();
+    new AlertDialog.Builder(this)
+        .setMessage("ليفتح ذكر وحده عند تشغيل الجهاز، اسمح له بالظهور فوق التطبيقات الأخرى.")
+        .setPositiveButton("فتح الإعدادات", (d, which) -> openAutoStartSettings())
+        .setNegativeButton("لاحقًا", null)
+        .show().getButton(DialogInterface.BUTTON_POSITIVE).requestFocus();
+  }
+
+  void openAutoStartSettings() {
+    Uri app = Uri.parse("package:" + getPackageName());
+    // Some TV boxes leave out the exact page; then the app's own details page is the closest.
+    for (String page : new String[] {Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Settings.ACTION_APPLICATION_DETAILS_SETTINGS}) {
+      try {
+        startActivity(new Intent(page, app));
+        return;
+      } catch (ActivityNotFoundException | SecurityException e) { /* try the next */ }
+    }
   }
 
   private static int engineVersion(String userAgent) {
@@ -98,6 +132,8 @@ public class MainActivity extends Activity {
 
   @Override
   protected void onDestroy() {
+    if (http != null) http.close();
+    http = null;
     if (web != null) web.destroy();
     super.onDestroy();
   }

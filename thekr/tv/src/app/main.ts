@@ -16,12 +16,21 @@ import { DEMO_NAMES, TOUR, demoConfig, demoLabel, startDemo, type DemoOptions, t
 
 declare const qrcode: any;
 declare const __THEKR_VERSION__: string;
+declare const __THEKR_PLATFORM__: 'lg' | 'android';
+/** When this app was built (Android only, else 0): the clock cannot be earlier. */
+declare const __THEKR_BUILT__: number;
 
 const CONFIG_KEY = 'thekr.config';
 const WEATHER_KEY = 'thekr.weather';
 const SERVICE_URI = 'luna://com.thekr.app.service/';
 const isWebOS = typeof (window as any).PalmServiceBridge !== 'undefined';
-const isAndroid = location.href.indexOf('file:///android_asset/') === 0;
+const isAndroid = __THEKR_PLATFORM__ === 'android';
+/** The phone panel service inside the Android app (thekr/android/web/service.ts). */
+const androidService = (window as any).ThekrLocalService as {
+  start(done: (reply: any) => void): void; autoStartNeedsPermission(): boolean; openAutoStartSettings(): void;
+};
+/** The service runs on this device, so it knows the address phones should use. */
+const hosted = isWebOS || isAndroid;
 const hasGrid = typeof CSS !== 'undefined' && CSS.supports('display', 'grid');
 if (!hasGrid) document.documentElement.classList.add('no-grid');
 const params = new URLSearchParams(location.search);
@@ -47,7 +56,7 @@ const now = () => realNow() + (demo ? demo.offsetMs : 0);
 
 let tourOptions: DemoOptions = {};
 function runDemo(scenario: DemoScenario, options: DemoOptions = {}) {
-  if (scenario === 'tour') { tourQueue = TOUR.slice(); tourOptions = options; nextTourStep(); return; }
+  if (scenario === 'tour') { tourQueue = TOUR.filter((x) => !isAndroid || x !== 'devMode'); tourOptions = options; nextTourStep(); return; }
   tourQueue = [];
   demo = startDemo(config, scenario, realNow(), scenario === 'normal' ? 1800 : 60, options);
   prevMode = null; // no sound for the jump itself
@@ -93,14 +102,15 @@ function luna(method: string, payload: object, cb: (r: any) => void) {
 }
 
 function startService(): Promise<Conn> {
-  if (!isWebOS) {
+  if (!isWebOS && !isAndroid) {
     const base = params.get('svc') || 'http://127.0.0.1:8730';
     return Promise.resolve({ base, key: params.get('k') || 'dev', url: null, port: null });
   }
   return new Promise((resolve, reject) => {
     let answered = false;
     setTimeout(() => { if (!answered) reject(new Error('service did not answer in 15 s')); }, 15000);
-    luna('start', {}, (r) => {
+    const start = (cb: (r: any) => void) => (isAndroid ? androidService.start(cb) : luna('start', {}, cb));
+    start((r) => {
       answered = true;
       if (!r || !r.returnValue) { reject(new Error((r && r.errorText) || 'start failed')); return; }
       resolve({ base: 'http://127.0.0.1:' + r.port, key: r.appKey, url: r.url, port: r.port, node: r.node, backup: r.backup });
@@ -142,8 +152,8 @@ async function connect() {
     if (j.config && j.config.rev !== config.rev) saveConfig(upgradeConfig(j.config));
     else if (j.config) saveConfig(upgradeConfig(j.config));
     conn.url = j.url || conn.url;
-    if (!isWebOS && !conn.url && j.port) conn.url = conn.base + '/?t=' + (j.config.system.pairToken || '');
-    if (!isWebOS && j.config.system.pairToken) conn.url = conn.base + '/?t=' + j.config.system.pairToken;
+    if (!hosted && !conn.url && j.port) conn.url = conn.base + '/?t=' + (j.config.system.pairToken || '');
+    if (!hosted && j.config.system.pairToken) conn.url = conn.base + '/?t=' + j.config.system.pairToken;
     openEvents();
     connState = 'ok';
     connError = '';
@@ -422,6 +432,7 @@ function render() {
   badge.classList.toggle('hidden', !demo && !preview);
   if (preview && !demo) badge.textContent = 'معاينة من الجوال · لم تُحفظ بعد';
   if (demo) badge.textContent = 'وضع التجربة · ' + demoLabel(demo) + ' · ' + Math.max(0, Math.ceil((demo.endsAt - Date.now()) / 1000)) + ' ث · رجوع للإنهاء';
+  if (realNow() < __THEKR_BUILT__) { badge.classList.remove('hidden'); badge.textContent = 'ساعة الجهاز غير صحيحة، فأوقات الصلاة قد تكون خاطئة. صل الجهاز بالإنترنت أو اضبط الساعة'; }
   let f: Frame;
   try {
     f = buildFrame({ config: vc, now: t, weather, online: navigator.onLine, previewSample: !!preview });
@@ -611,12 +622,12 @@ function menuItems(): Item[] {
   const nextTheme = themes[(cur + 1) % themes.length]!;
   const themeName = (t: string) => (t === 'auto' ? 'تلقائي (جدار نهارًا، سجّاد ليلًا)' : THEME_NAMES_AR[t as keyof typeof THEME_NAMES_AR]);
   items.push({ label: 'المظهر', detail: themeName(config.display.theme), enabled: true, run: () => doOp({ op: 'display', display: { ...config.display, theme: nextTheme } }, 'المظهر: ' + themeName(nextTheme)) });
-  // The Android app has no phone panel yet.
-  if (!isAndroid) items.push({
+  if (isAndroid && androidService.autoStartNeedsPermission()) items.push({ label: 'فتح ذكر عند تشغيل الجهاز', detail: 'يحتاج إذن الظهور فوق التطبيقات', enabled: true, run: () => androidService.openAutoStartSettings() });
+  items.push({
     label: 'إعادة تعيين رمز الجوال', detail: config.system.pinHash ? 'أول جوال يتصل يضع رمزًا جديدًا' : 'لم يُضبط رمز بعد', enabled: connState === 'ok', confirm: true,
     run: () => api('/api/app/reset-pin', {}).then(() => toast('أُلغي الرمز. أول جوال يتصل يضع رمزًا جديدًا'), (e) => toast('تعذّر: ' + e.message)),
   });
-  if (!isAndroid) items.push({
+  items.push({
     label: 'رابط جديد للجوال', detail: 'يُخرج كل الجوالات المتصلة', enabled: connState === 'ok', confirm: true,
     run: () => api('/api/app/new-link', {}).then((j) => { if (conn) conn.url = j.url || conn.url; toast('أُنشئ رابط جديد'); }, (e) => toast('تعذّر: ' + e.message)),
   });
@@ -649,7 +660,7 @@ function diagHtml() {
   const ev = h.recent.slice(-8).reverse().map((e) => esc(new Date(e.at).toISOString().slice(5, 16).replace('T', ' ') + ' UTC  ' + e.type + (e.detail ? ' · ' + e.detail : ''))).join('<br>');
   return '<div class="ov-title">التشخيص والموثوقية</div><div class="ov-diag"><table>' +
     row('الإصدار', esc(__THEKR_VERSION__) + (isWebOS ? ' · webOS' : isAndroid ? ' · Android' : ' · معاينة')) +
-    row('الخدمة الخلفية', connState === 'ok' ? 'تعمل' + (conn && conn.node ? ' · Node ' + esc(conn.node) : '') : esc(connState + ' ' + connError)) +
+    row('الخدمة الخلفية', connState === 'ok' ? 'تعمل' + (conn && conn.node ? (isAndroid ? ' · ' : ' · Node ') + esc(conn.node) : '') : esc(connState + ' ' + connError)) +
     row('حفظ الإعدادات', h.storageOk ? 'يعمل · نسخة ' + config.rev : 'لا يعمل') +
     row('تشغيلات التطبيق', String(h.launches) + ' · منذ ' + esc(new Date(h.firstLaunch).toISOString().slice(0, 10))) +
     row('يعمل منذ', fmtDur(h.runningForMs) + ' · أطول تشغيل ' + fmtDur(h.longestRunMs)) +
@@ -658,7 +669,7 @@ function diagHtml() {
     row('قفزات الساعة', String(h.clockJumps) + (config.system.clockOffsetMs ? ' · تصحيح ' + Math.round(config.system.clockOffsetMs / 1000) + ' ث' : '')) +
     row('الصوت', 'التنبيه ' + (config.display.sound.alertOn ? config.display.sound.alertVolume + '%' : 'متوقف') + ' · الإقامة ' + (config.display.sound.iqamaOn ? config.display.sound.iqamaVolume + '%' : 'متوقف') + ' · ' + esc(audioState())) +
     row('الطقس', config.display.weather.enabled ? h.weatherOk + ' نجاح / ' + h.weatherFail + ' فشل · Open-Meteo' : 'متوقف') +
-    row('وضع المطوّر', dm.known ? 'ينتهي ' + esc(timeText(dm.expiresAt!, off, true, 'latin')) + ' ' + esc(new Date(dm.expiresAt! + off * 60000).toISOString().slice(0, 10)) : 'لم يُسجَّل تاريخ التجديد') +
+    (isAndroid ? '' : row('وضع المطوّر', dm.known ? 'ينتهي ' + esc(timeText(dm.expiresAt!, off, true, 'latin')) + ' ' + esc(new Date(dm.expiresAt! + off * 60000).toISOString().slice(0, 10)) : 'لم يُسجَّل تاريخ التجديد')) +
     '</table><div class="ov-small" style="margin-top:12px">' + (ev || '') + '</div></div>' +
     '<div class="ov-small">اضغط رجوع للعودة</div>';
 }
@@ -666,7 +677,7 @@ function diagHtml() {
 function renderOverlay() {
   const el = $('overlay');
   const url = conn && conn.url;
-  const side = isAndroid ? '' : '<div class="ov-side"><div class="ov-qr">' + (url ? qrSvg(url) : '') + '</div>' +
+  const side = '<div class="ov-side"><div class="ov-qr">' + (url ? qrSvg(url) : '') + '</div>' +
     (url ? '<div class="ov-url">' + esc(url) + '</div>' : '<div class="ov-hint">' + (connState === 'ok' ? 'التلفاز غير متصل بالشبكة' : 'الخدمة غير متصلة بعد') + '</div>') +
     '<div class="ov-hint">امسح الرمز بكاميرا الجوال وهو على نفس شبكة المسجد. ' + (config.system.pinHash ? 'أدخل الرمز السري.' : 'أول جوال يضع الرمز السري.') + '</div></div>';
   let mainHtml = '';
@@ -735,7 +746,7 @@ function boot() {
   if (!storage) addEvent(health, { at: Date.now(), type: 'storageError', detail: 'localStorage unavailable' });
   unlockAudio();
   loop();
-  if (!isAndroid) connect();
+  connect();
   refreshWeather();
   setInterval(refreshWeather, 30 * 60 * 1000);
   setInterval(healthTick, 10000);
