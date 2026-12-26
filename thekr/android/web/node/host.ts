@@ -16,5 +16,10 @@ export interface Host {
   device(): string;
   autoStartNeedsPermission(): boolean;
   openAutoStartSettings(): void;
+  updateStatus(): string;
+  checkUpdate(): void;
+  startUpdate(): void;
+  installApp(): void;
+  working(): void;
 }
 export const host = (window as unknown as { ThekrHost: Host }).ThekrHost;

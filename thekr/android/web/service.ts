@@ -4,7 +4,7 @@ import { createThekrService, FIRST_PORT } from '../../tv/src/service/server.js';
 import { host } from './node/host.js';
 
 (window as any).ThekrDevice = host.device(); // what server.ts reports as process.version
-const thekr = createThekrService({ publicDir: 'www/phone', backupFile: 'config.json' });
+const thekr = createThekrService({ publicDir: 'phone', backupFile: 'config.json' });
 
 (window as any).ThekrLocalService = {
   start(done: (reply: unknown) => void) {
@@ -14,4 +14,9 @@ const thekr = createThekrService({ publicDir: 'www/phone', backupFile: 'config.j
   },
   autoStartNeedsPermission: () => host.autoStartNeedsPermission(),
   openAutoStartSettings: () => host.openAutoStartSettings(),
+  updateStatus: () => JSON.parse(host.updateStatus()),
+  checkUpdate: () => host.checkUpdate(),
+  startUpdate: () => host.startUpdate(),
+  installApp: () => host.installApp(),
+  working: () => host.working(),
 };

@@ -1,6 +1,5 @@
 package com.thekr.tv;
 
-import android.content.res.AssetManager;
 import java.io.BufferedInputStream;
 import java.io.BufferedOutputStream;
 import java.io.ByteArrayOutputStream;
@@ -30,7 +29,6 @@ class HttpServer {
   /** Tells the page about a request; called on a connection's own thread. */
   interface Page { void event(int id, String type); }
 
-  private static final Charset UTF8 = Charset.forName("UTF-8");
   private static final Charset LATIN1 = Charset.forName("ISO-8859-1");
   private static final int MAX_CONNECTIONS = 40;
   private static final int MAX_HEAD = 16 * 1024;
@@ -47,13 +45,13 @@ class HttpServer {
   }
   private static class Asset { final String path; Asset(String path) { this.path = path; } }
 
-  private final AssetManager assets;
+  private final Site site;
   private final Page page;
   private final Map<Integer, Connection> connections = new ConcurrentHashMap<>();
   private final AtomicInteger lastId = new AtomicInteger();
   private ServerSocket socket;
 
-  HttpServer(AssetManager assets, Page page) { this.assets = assets; this.page = page; }
+  HttpServer(Site site, Page page) { this.site = site; this.page = page; }
 
   /** Returns "" or an error code as Node names it. */
   synchronized String listen(int port) {
@@ -120,10 +118,7 @@ class HttpServer {
   }
 
   private void copy(String path, OutputStream out) throws IOException {
-    try (InputStream in = assets.open(path)) {
-      byte[] buf = new byte[16 * 1024];
-      for (int n; (n = in.read(buf)) > 0; ) out.write(buf, 0, n);
-    }
+    try (InputStream in = site.open(path)) { Files.copy(in, out, Long.MAX_VALUE); }
   }
 
   /** Reads one request as JSON for the page; the body has one character per byte. */
@@ -179,7 +174,7 @@ class HttpServer {
     add(id, s.append("Connection: close\r\n\r\n").toString().getBytes(LATIN1));
   }
 
-  void write(int id, String text) { add(id, text.getBytes(UTF8)); }
+  void write(int id, String text) { add(id, text.getBytes(Files.UTF8)); }
   void asset(int id, String path) { add(id, new Asset(path)); }
   void end(int id) { add(id, END); }
 

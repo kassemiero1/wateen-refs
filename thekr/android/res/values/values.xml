@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
   <string name="app_name">ذكر</string>
+  <string name="update_url" translatable="false">https://github.com/kassemiero1/wateen-refs/releases/download/boxes/update.json</string>
   <style name="App" parent="@android:style/Theme.Material.NoActionBar">
     <item name="android:windowFullscreen">true</item>
     <item name="android:windowBackground">@android:color/black</item>

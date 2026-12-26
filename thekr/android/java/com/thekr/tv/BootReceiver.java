@@ -6,7 +6,7 @@ import android.content.Intent;
 import android.os.Build;
 import android.provider.Settings;
 
-/** Opens Thekr when the box starts. */
+/** Opens Thekr when the box starts, and again after the app was updated. */
 public class BootReceiver extends BroadcastReceiver {
   /** From Android 10, only apps allowed to "display over other apps" may open themselves. */
   static boolean needsPermission(Context context) {

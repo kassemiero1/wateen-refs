@@ -12,6 +12,7 @@ import { addEvent, healthSummary, loadHealth, saveHealth, tickHealth, type Healt
 import { countdown, daysText, digits, esc, timeText } from '../shared/format.js';
 import { fetchWeather, type Weather } from '../shared/weather.js';
 import { audioBlocked, audioState, playSound, soundLog, unlockAudio } from './sound.js';
+import { forgetBefore, goodMoment, keepBefore, settingsFromBefore, type AndroidService } from './updates.js';
 import { DEMO_NAMES, TOUR, demoConfig, demoLabel, startDemo, type DemoOptions, type DemoScenario, type DemoState } from './demo.js';
 
 declare const qrcode: any;
@@ -26,9 +27,7 @@ const SERVICE_URI = 'luna://com.thekr.app.service/';
 const isWebOS = typeof (window as any).PalmServiceBridge !== 'undefined';
 const isAndroid = __THEKR_PLATFORM__ === 'android';
 /** The phone panel service inside the Android app (thekr/android/web/service.ts). */
-const androidService = (window as any).ThekrLocalService as {
-  start(done: (reply: any) => void): void; autoStartNeedsPermission(): boolean; openAutoStartSettings(): void;
-};
+const androidService = (window as any).ThekrLocalService as AndroidService;
 /** The service runs on this device, so it knows the address phones should use. */
 const hosted = isWebOS || isAndroid;
 const hasGrid = typeof CSS !== 'undefined' && CSS.supports('display', 'grid');
@@ -42,6 +41,8 @@ try { storage = window.localStorage; storage.setItem('thekr.probe', '1'); } catc
 function loadConfig(): ThekrConfig {
   try { return upgradeConfig(JSON.parse((storage && storage.getItem(CONFIG_KEY)) || 'null')); } catch (e) { return upgradeConfig(null); }
 }
+if (isAndroid && androidService.updateStatus().trial) keepBefore(storage, CONFIG_KEY, __THEKR_VERSION__);
+if (isAndroid && params.get('back')) settingsFromBefore(storage, CONFIG_KEY);
 let config = loadConfig();
 function saveConfig(c: ThekrConfig) {
   config = c;
@@ -632,9 +633,43 @@ function menuItems(): Item[] {
     run: () => api('/api/app/new-link', {}).then((j) => { if (conn) conn.url = j.url || conn.url; toast('أُنشئ رابط جديد'); }, (e) => toast('تعذّر: ' + e.message)),
   });
   items.push({ label: demo ? 'إنهاء وضع التجربة' : 'جولة تجريبية على كل الحالات', detail: demo ? '' : 'نحو ٣ دقائق، لا يغيّر الإعدادات', enabled: true, run: () => (demo ? endDemo() : runDemo('tour')) });
+  if (isAndroid) items.push(updateItem());
   items.push({ label: 'التشخيص والموثوقية', enabled: true, run: () => { overlayPage = 'diag'; renderOverlay(); } });
   items.push({ label: 'إغلاق', enabled: true, run: closeOverlay });
   return items;
+}
+
+/** One menu line for online updates: what can be done now, else a new check. */
+function updateItem(): Item {
+  const u = androidService.updateStatus();
+  if (u.busy) return { label: 'تحديث ذكر', detail: 'جارٍ الفحص أو التنزيل', enabled: false, run: () => undefined };
+  if (u.next) return { label: 'بدء التحديث ' + u.next + ' الآن', detail: 'يبدأ وحده في وقت هادئ', enabled: true, confirm: true, run: startUpdate };
+  if (u.app) return { label: 'تثبيت التطبيق الجديد ' + u.app, detail: 'اضغط "تثبيت" إذا سألك الجهاز', enabled: true, confirm: true, run: () => { androidService.installApp(); toast('جارٍ التنزيل. سيسألك الجهاز عن التثبيت'); } };
+  const off = config.settings.location.utcOffsetMinutes;
+  const when = u.checked ? 'آخر فحص ' + new Date(u.checked + off * 60000).toISOString().slice(0, 10) + ' ' + timeText(u.checked, off, config.display.clock24, config.display.numerals) : 'لم يُفحص بعد';
+  return { label: 'البحث عن تحديث', detail: u.version + ' · ' + (u.error ? 'تعذّر آخر فحص' : when), enabled: true, run: () => { androidService.checkUpdate(); toast('جارٍ البحث عن تحديث. افتح القائمة بعد قليل لترى النتيجة'); } };
+}
+function updateText() {
+  const u = androidService.updateStatus();
+  return [u.checked ? 'آخر فحص ' + new Date(u.checked).toISOString().slice(0, 16).replace('T', ' ') + ' UTC' : 'لم يُفحص بعد', u.next ? 'ينتظر ' + u.next : '', u.failed ? 'تراجع عن تحديث لم يعمل' : '', u.error].filter(Boolean).join(' · ');
+}
+function startUpdate() { healthTick(); androidService.startUpdate(); }
+
+let workingSince = 0;
+/** Every 15 s on Android: confirms that this copy works, and starts a waiting update when it is quiet. */
+function updateTick() {
+  // The screen draws and the phone panel's service answers.
+  if (!lastFrame || connState !== 'ok') { workingSince = 0; return; }
+  if (!workingSince) { workingSince = performance.now(); return; }
+  if (performance.now() - workingSince < 40000) return;
+  const u = androidService.updateStatus();
+  if (u.trial) { forgetBefore(storage); androidService.working(); return; }
+  if (!u.next) return;
+  const st = lastFrame.state;
+  const t = realNow();
+  const hour = new Date(t + config.settings.location.utcOffsetMinutes * 60000).getUTCHours();
+  const inUse = overlayOpen || !!demo || !!preview || !!(config.urgent && config.urgent.until > t);
+  if (goodMoment({ hour, normalScreen: st.mode === 'normal', inUse, msToNext: st.countdownTo - t }, Date.now() - (u.nextSince || Date.now()))) startUpdate();
 }
 
 function qrSvg(text: string) {
@@ -669,6 +704,7 @@ function diagHtml() {
     row('قفزات الساعة', String(h.clockJumps) + (config.system.clockOffsetMs ? ' · تصحيح ' + Math.round(config.system.clockOffsetMs / 1000) + ' ث' : '')) +
     row('الصوت', 'التنبيه ' + (config.display.sound.alertOn ? config.display.sound.alertVolume + '%' : 'متوقف') + ' · الإقامة ' + (config.display.sound.iqamaOn ? config.display.sound.iqamaVolume + '%' : 'متوقف') + ' · ' + esc(audioState())) +
     row('الطقس', config.display.weather.enabled ? h.weatherOk + ' نجاح / ' + h.weatherFail + ' فشل · Open-Meteo' : 'متوقف') +
+    (isAndroid ? row('التحديثات', esc(updateText())) : '') +
     (isAndroid ? '' : row('وضع المطوّر', dm.known ? 'ينتهي ' + esc(timeText(dm.expiresAt!, off, true, 'latin')) + ' ' + esc(new Date(dm.expiresAt! + off * 60000).toISOString().slice(0, 10)) : 'لم يُسجَّل تاريخ التجديد')) +
     '</table><div class="ov-small" style="margin-top:12px">' + (ev || '') + '</div></div>' +
     '<div class="ov-small">اضغط رجوع للعودة</div>';
@@ -750,6 +786,7 @@ function boot() {
   refreshWeather();
   setInterval(refreshWeather, 30 * 60 * 1000);
   setInterval(healthTick, 10000);
+  if (isAndroid) setInterval(updateTick, 15000);
   setInterval(reportHealth, 60000);
   setTimeout(reportHealth, 5000);
   // Keep the screen on: webOS may show a screensaver for idle apps.
