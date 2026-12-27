@@ -772,7 +772,7 @@ function pageClock() {
   return '<section class="s">' + AT_ONCE + '<h2>شكل الأرقام</h2>' + seg('pickNum', [['arabic', show(d.clock24, 'arabic')], ['latin', show(d.clock24, 'latin')]], d.numerals) +
     '<h2>نظام الساعة</h2>' + seg('pickClock', [['12', show(false, d.numerals) + '١٢ ساعة'], ['24', show(true, d.numerals) + '٢٤ ساعة']], d.clock24 ? '24' : '12') + '</section>' +
     '<section class="s"><h2>ماذا يظهر على التلفاز؟</h2><div class="card flush">' + sw('showSeconds', d.showSeconds, 'الثواني') + sw('showLastThird', d.showLastThird, 'ثلث الليل الأخير', 'وقته بجانب أوقات الصلاة') +
-    sw('weather', d.weather.enabled, 'الطقس', 'يحتاج إنترنت، ويختفي بدونه') + '</div></section>';
+    sw('weather', d.weather.enabled, 'الطقس', 'يحتاج إنترنت، ويختفي بدونه') + sw('textTitles', d.look.textTitles, 'عنوان فوق كل نص', 'قسم النص وموضوعه، مثل: صيام يوم الاثنين') + '</div></section>';
 }
 
 function pageLayout() {
@@ -1294,7 +1294,7 @@ async function action(a: string, el: HTMLElement) {
       if (next !== now) setDisplay(withSetting(key, next));
       return;
     }
-    case 'resetLook': setDisplay({ ...c.display, rotateSeconds: 20, look: { ...defaultLook(), logoPlacement: c.display.look.logoPlacement, logoScale: c.display.look.logoScale } }); return;
+    case 'resetLook': setDisplay({ ...c.display, rotateSeconds: 20, look: { ...defaultLook(), logoPlacement: c.display.look.logoPlacement, logoScale: c.display.look.logoScale, textTitles: c.display.look.textTitles } }); return;
     case 'demo':
       try {
         const j = await call('/api/demo', { scenario: el.getAttribute('data-k'), ramadan: checked('dm_ram'), friday: checked('dm_fri') });
@@ -1423,8 +1423,7 @@ document.addEventListener('change', (e) => {
   if ((t.id !== 'logoFile' && t.id !== 'logoFile2') || !t.files || !t.files[0]) return;
   const f = t.files[0];
   const second = t.id === 'logoFile2';
-  t.value = '';
-  shrinkLogo(f).then((logo) => op({ op: 'logo', logo, second }, second ? 'رُفعت النسخة الثانية' : 'رُفع الشعار')).catch((x) => toast((x as Error).message, true));
+  shrinkLogo(f).then((logo) => op({ op: 'logo', logo, second }, second ? 'رُفعت النسخة الثانية' : 'رُفع الشعار')).catch((x) => toast((x as Error).message, true)).then(() => { t.value = ''; }); // not before: an iPhone may drop the file
 });
 
 // Search filters rows in place (no re-render, so the keyboard stays open).

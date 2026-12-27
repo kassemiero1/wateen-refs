@@ -120,10 +120,12 @@ export interface LookConfig {
   /** Where the uploaded logo shows: next to the mosque name, instead of it, or not at all. */
   logoPlacement: 'beside' | 'replace' | 'off';
   logoScale: number;
+  /** A label and title above each religious text (its section and subject). */
+  textTitles: boolean;
 }
 
 export function defaultLook(): LookConfig {
-  return { textFont: 'amiri', textScale: 100, explanationScale: 100, clockScale: 100, tilesScale: 100, nameScale: 100, autoDuration: true, announcementSeconds: 20, adhkarSeconds: 15, logoPlacement: 'beside', logoScale: 100 };
+  return { textFont: 'amiri', textScale: 100, explanationScale: 100, clockScale: 100, tilesScale: 100, nameScale: 100, autoDuration: true, announcementSeconds: 20, adhkarSeconds: 15, logoPlacement: 'beside', logoScale: 100, textTitles: false };
 }
 
 export function validateLook(l: LookConfig): ValidationError[] {
@@ -133,6 +135,7 @@ export function validateLook(l: LookConfig): ValidationError[] {
     if (!(Number.isInteger(l[k]) && l[k] >= 70 && l[k] <= 150)) e.push({ path: k, message: 'من ٧٠٪ إلى ١٥٠٪' });
   }
   if (!isBool(l.autoDuration)) e.push({ path: 'autoDuration', message: 'قيمة غير صحيحة' });
+  if (!isBool(l.textTitles)) e.push({ path: 'textTitles', message: 'قيمة غير صحيحة' });
   if (!(Number.isInteger(l.announcementSeconds) && l.announcementSeconds >= 5 && l.announcementSeconds <= 300)) e.push({ path: 'announcementSeconds', message: 'من ٥ إلى ٣٠٠ ثانية' });
   if (!(Number.isInteger(l.adhkarSeconds) && l.adhkarSeconds >= 5 && l.adhkarSeconds <= 120)) e.push({ path: 'adhkarSeconds', message: 'من ٥ إلى ١٢٠ ثانية' });
   if (!['beside', 'replace', 'off'].includes(l.logoPlacement)) e.push({ path: 'logoPlacement', message: 'قيمة غير صحيحة' });

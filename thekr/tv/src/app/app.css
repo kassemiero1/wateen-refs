@@ -20,7 +20,10 @@ aside { width: 560px; flex-shrink: 0; display: flex; flex-direction: column; ali
 .mosque-sub { font-size: 22px; color: var(--muted); }
 .mosque-sub:empty { display: none; }
 .clock-box { width: 100%; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); padding: 14px 0 18px; display: flex; flex-direction: column; align-items: center; gap: 4px; }
-.clock { display: flex; align-items: baseline; gap: 14px; direction: rtl; }
+.clock { display: flex; align-items: baseline; direction: rtl; }
+/* م and the seconds take no width, so the hour and minutes stand exactly in the middle. */
+.clock-end { display: flex; align-items: baseline; width: 0; white-space: nowrap; }
+.clock-end > * { flex: none; margin-right: 14px; }
 .clock .hm { font-size: 150px; font-weight: 300; line-height: 1.05; letter-spacing: 2px; }
 .clock .mer { font-size: 40px; color: var(--muted); }
 .clock .mer:empty { display: none; }
@@ -50,6 +53,8 @@ main { flex: 1; min-width: 0; background: var(--panel); border: 1px solid var(--
 .chip-row { display: flex; align-items: center; gap: 16px; }
 .chip { background: var(--accent); color: var(--on-accent); font-size: 30px; font-weight: 600; padding: 8px 28px; border-radius: 14px; }
 .chip-note { font-size: 22px; color: var(--muted); }
+.text-title { display: none; }
+.text-titles .text-title { display: block; }
 .dots { display: flex; gap: 10px; align-items: center; justify-content: center; }
 .dots span { width: 8px; height: 8px; border-radius: 4px; background: var(--line); }
 .dots span.on { width: 34px; background: var(--accent); }
@@ -270,7 +275,6 @@ main { flex: 1; min-width: 0; background: var(--panel); border: 1px solid var(--
 .layout-v1 .side-note:empty { display: none; }
 .layout-v1 .clock-box { border: 0; padding: 0; }
 .layout-v1 .clock .hm { font-size: 190px; line-height: 1.05; }
-.layout-v1 .next-card { justify-content: center; gap: 40px; }
 .layout-v1 .tiles, .layout-v1 .tiles.six { grid-template-columns: 1fr; gap: 4px; background: var(--panel); border: 1px solid var(--line); border-radius: 26px; padding: 14px; }
 .layout-v1 .tile { display: grid; grid-template-columns: 1fr 1.1fr 1fr; align-items: center; padding: 6px 24px; text-align: start; }
 .layout-v1 .tile-name { font-size: 38px; }
@@ -316,11 +320,19 @@ main { flex: 1; min-width: 0; background: var(--panel); border: 1px solid var(--
 [class*="layout-v"] .tiles { grid-area: tiles; } [class*="layout-v"] .band { display: none; }
 [class*="layout-v"] .side-note:empty { display: none; }
 [class*="layout-v"] .clock-box { border: 0; padding: 0; }
+/* Upright screens: everything stands on the middle line. The next prayer is two equal halves. */
+.layout-v1 .next-card, .layout-v2 .next-card, .layout-v3 .next-card, .layout-v4 .next-card, .layout-v7 .next-card { width: 100%; justify-self: stretch; padding: 16px 0; gap: 0; }
+.layout-v1 .next-a, .layout-v2 .next-a, .layout-v3 .next-a, .layout-v4 .next-a, .layout-v7 .next-a,
+.layout-v1 .next-b, .layout-v2 .next-b, .layout-v3 .next-b, .layout-v4 .next-b, .layout-v7 .next-b { flex: 1 1 0; min-width: 0; align-items: center; }
+.layout-v1 .next-b, .layout-v2 .next-b, .layout-v3 .next-b, .layout-v4 .next-b, .layout-v7 .next-b { border-right: 1px solid var(--line); }
 [class*="layout-v"] .grid4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 [class*="layout-v"] .iqama-count { font-size: 240px; } [class*="layout-v"] .big-count { font-size: 180px; }
 /* prayer times as a grid of cards (عمودي ٢ ٣ ٥ ٧) */
-.layout-v2 .tiles, .layout-v3 .tiles, .layout-v5 .tiles, .layout-v7 .tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
-.layout-v2 .tiles.six, .layout-v3 .tiles.six, .layout-v5 .tiles.six, .layout-v7 .tiles.six { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.layout-v2 .tiles, .layout-v3 .tiles, .layout-v5 .tiles, .layout-v7 .tiles { grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 10px; }
+.layout-v2 .tile, .layout-v3 .tile, .layout-v5 .tile, .layout-v7 .tile { grid-column: span 2; }
+/* four, then three in the middle under them */
+.layout-v2 .tiles:not(.six) .tile:nth-child(5), .layout-v3 .tiles:not(.six) .tile:nth-child(5), .layout-v5 .tiles:not(.six) .tile:nth-child(5), .layout-v7 .tiles:not(.six) .tile:nth-child(5) { grid-column: 2 / span 2; }
+.layout-v2 .tiles.six, .layout-v3 .tiles.six, .layout-v5 .tiles.six, .layout-v7 .tiles.six { grid-template-columns: repeat(6, minmax(0, 1fr)); }
 .layout-v2 .tile, .layout-v3 .tile, .layout-v5 .tile, .layout-v7 .tile { padding: 10px 6px 12px; }
 .layout-v2 .tile-time .num, .layout-v3 .tile-time .num, .layout-v5 .tile-time .num, .layout-v7 .tile-time .num { font-size: 54px; }
 /* prayer times as a table (عمودي ٦) */
@@ -330,15 +342,13 @@ main { flex: 1; min-width: 0; background: var(--panel); border: 1px solid var(--
 .layout-v6 .tile-sub { font-size: 21px; text-align: end; }
 
 /* عمودي ٢ · النص أولًا */
-#screen.layout-v2 { grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: minmax(0, 1fr) auto auto auto auto;
-  grid-template-areas: "main main" "note note" "name clock" "next clock" "tiles tiles"; }
-#screen.layout-v2::before { content: ''; grid-row: 3 / 5; grid-column: 1 / -1; background: var(--panel); border: 1px solid var(--line); border-radius: 24px; }
+#screen.layout-v2 { grid-template-rows: minmax(0, 1fr) auto auto auto auto auto;
+  grid-template-areas: "main" "note" "name" "clock" "next" "tiles"; gap: 14px; }
+#screen.layout-v2::before { content: ''; grid-row: 3 / 6; grid-column: 1; background: var(--panel); border: 1px solid var(--line); border-radius: 24px; }
 .layout-v2 .mosque, .layout-v2 .clock-box, .layout-v2 .next-card { position: relative; z-index: 1; }
-.layout-v2 .mosque { align-items: flex-start; padding: 18px 30px 0; text-align: start; }
-.layout-v2 .mosque-name { font-size: 32px; }
-.layout-v2 .clock-box { align-self: center; padding: 10px 30px; }
-.layout-v2 .clock .hm { font-size: 120px; }
-.layout-v2 .next-card { background: none; border: 0; padding: 0 30px 18px; justify-content: flex-start; gap: 30px; }
+.layout-v2 .mosque { padding-top: 18px; }
+.layout-v2 .clock .hm { font-size: 130px; }
+.layout-v2 .next-card { background: none; border: 0; padding: 0 0 18px; }
 .layout-v2 .approved-text { font-size: 62px; }
 
 /* عمودي ٣ · الساعة الكبيرة */
@@ -346,31 +356,35 @@ main { flex: 1; min-width: 0; background: var(--panel); border: 1px solid var(--
 .layout-v3 .clock .hm { font-size: 280px; line-height: 1; }
 .layout-v3 .clock .sec { font-size: 70px; }
 .layout-v3 .hijri { font-size: 36px; }
-.layout-v3 .next-card { justify-self: center; width: auto; background: none; border: 0; padding: 0; gap: 30px; }
-.layout-v3 .next-a, .layout-v3 .next-b { flex-direction: row; align-items: baseline; gap: 16px; }
 
 /* عمودي ٤ · النص بملء الشاشة */
-#screen.layout-v4 { padding-bottom: 0; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto auto auto;
-  grid-template-areas: "main main" "note note" "clock next" "name name"; row-gap: 12px; }
-#screen.layout-v4::after { content: ''; grid-row: 3 / 5; grid-column: 1 / -1; margin: 0 -44px; background: rgba(0, 0, 0, .18); }
+#screen.layout-v4 { padding-bottom: 0; grid-template-rows: minmax(0, 1fr) auto auto auto auto;
+  grid-template-areas: "main" "note" "name" "clock" "next"; gap: 12px; }
+#screen.layout-v4::after { content: ''; grid-row: 3 / 6; grid-column: 1; margin: 0 -44px; background: rgba(0, 0, 0, .18); }
 .layout-v4 .tiles, .layout-v4 .hijri, .layout-v4 .greg-line, .layout-v4 .mosque-sub { display: none; }
 .layout-v4 main { background: none; border: 0; padding: 20px 20px 0; }
 .layout-v4 .clock-box, .layout-v4 .next-card, .layout-v4 .mosque { position: relative; z-index: 1; }
-.layout-v4 .clock-box { padding-top: 18px; } .layout-v4 .clock .hm { font-size: 88px; }
-.layout-v4 .next-card { background: none; border: 0; padding: 18px 0 0; justify-content: flex-end; gap: 26px; }
-.layout-v4 .mosque { padding-bottom: 26px; flex-direction: row; gap: 14px; }
+.layout-v4 .clock .hm { font-size: 110px; line-height: 1; }
+.layout-v4 .next-card { background: none; border: 0; padding: 0 0 22px; }
+.layout-v4 .mosque { padding-top: 20px; }
 .layout-v4 .mosque-name { font-size: 30px; }
 .layout-v4 .approved-text { font-size: 84px; max-width: none; }
 .layout-v4 .approved-text.sz-m { font-size: 68px; } .layout-v4 .approved-text.sz-s { font-size: 54px; } .layout-v4 .approved-text.sz-xs { font-size: 44px; }
 .layout-v4 .fawaid-t.big { font-size: 50px; max-width: none; }
 
 /* عمودي ٥ · المحراب */
-#screen.layout-v5 { grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto auto auto auto minmax(0, 1fr) auto;
-  grid-template-areas: "name name" "clock next" "note note" "x x" "main main" "tiles tiles"; }
-.layout-v5 .clock-box { justify-self: end; }
-.layout-v5 .clock .hm { font-size: 140px; }
-.layout-v5 .next-card { width: auto; background: none; border: 0; flex-direction: column; align-items: flex-start; justify-content: center; gap: 6px; }
-.layout-v5 main { margin: 0 20px; border: 3px solid var(--accent); border-bottom: 0; border-radius: 470px 470px 0 0; padding: 300px 60px 30px; }
+/* One centred column: name or logo, clock, dates, and the next prayer in the head of the arch. */
+#screen.layout-v5 { grid-template-rows: auto auto auto minmax(0, 1fr) auto; grid-template-areas: "name" "clock" "note" "main" "tiles"; gap: 22px; }
+.layout-v5 .clock-box { gap: 10px; }
+.layout-v5 .clock .hm { font-size: 200px; line-height: 1; } .layout-v5 .clock .sec { font-size: 60px; } .layout-v5 .clock .mer { font-size: 52px; }
+.layout-v5 .hijri { font-size: 42px; }
+.layout-v5 .greg-line { font-size: 34px; }
+.layout-v5 .next-card { grid-area: main; align-self: start; justify-self: center; position: relative; z-index: 1; width: auto; margin-top: 44px; padding: 0;
+  background: none; border: 0; flex-direction: column; align-items: center; gap: 0; }
+.layout-v5 .next-a, .layout-v5 .next-b { align-items: center; gap: 0; }
+.layout-v5 .next-name { font-size: 68px; line-height: 1.3; } .layout-v5 .next-count { font-size: 72px; line-height: 1.15; }
+.layout-v5 .next-b .next-label { display: none; }
+.layout-v5 main { margin: 0 20px; border: 3px solid var(--accent); border-bottom: 0; border-radius: 470px 470px 0 0; padding: 310px 60px 30px; }
 
 /* عمودي ٦ · العدّ التنازلي */
 #screen.layout-v6 { grid-template-rows: auto auto auto auto auto minmax(0, 1fr); grid-template-areas: "name" "next" "clock" "tiles" "note" "main"; gap: 16px; }
@@ -379,20 +393,18 @@ main { flex: 1; min-width: 0; background: var(--panel); border: 1px solid var(--
 .layout-v6 .next-card::before { content: ''; position: absolute; top: 16px; right: 16px; bottom: 16px; left: 16px; border-radius: 50%; background: var(--bg); }
 .layout-v6 .next-a, .layout-v6 .next-b { position: relative; align-items: center; }
 .layout-v6 .next-count { font-size: 76px; }
-.layout-v6 .clock-box { flex-direction: row; justify-content: center; gap: 22px; align-items: baseline; }
-.layout-v6 .clock .hm { font-size: 60px; } .layout-v6 .clock .sec { font-size: 26px; }
-.layout-v6 .hijri { font-size: 26px; } .layout-v6 .greg-line { display: none; }
+.layout-v6 .clock .hm { font-size: 100px; line-height: 1; } .layout-v6 .clock .sec, .layout-v6 .clock .mer { font-size: 32px; }
+.layout-v6 .hijri { font-size: 32px; } .layout-v6 .greg-line { display: none; }
 .layout-v6 main { padding: 24px 30px 18px; }
 
 /* عمودي ٧ · لوحة المسجد */
-#screen.layout-v7 { grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto auto auto minmax(0, 1fr) auto auto;
-  grid-template-areas: "name clock" "next clock" "note note" "main main" "board board" "tiles tiles"; }
-#screen.layout-v7::before { content: ''; grid-row: 1 / 3; grid-column: 1 / -1; background: var(--panel); border: 1px solid var(--line); border-radius: 24px; }
+#screen.layout-v7 { grid-template-rows: auto auto auto auto minmax(0, 1fr) auto auto;
+  grid-template-areas: "name" "clock" "next" "note" "main" "board" "tiles"; gap: 14px; }
+#screen.layout-v7::before { content: ''; grid-row: 1 / 4; grid-column: 1; background: var(--panel); border: 1px solid var(--line); border-radius: 24px; }
 .layout-v7 .mosque, .layout-v7 .clock-box, .layout-v7 .next-card { position: relative; z-index: 1; }
-.layout-v7 .mosque { align-items: flex-start; padding: 18px 30px 0; text-align: start; }
-.layout-v7 .mosque-name { font-size: 32px; }
-.layout-v7 .clock-box { align-self: center; padding: 10px 30px; } .layout-v7 .clock .hm { font-size: 110px; }
-.layout-v7 .next-card { background: none; border: 0; padding: 0 30px 18px; justify-content: flex-start; gap: 30px; }
+.layout-v7 .mosque { padding-top: 18px; }
+.layout-v7 .clock .hm { font-size: 120px; }
+.layout-v7 .next-card { background: none; border: 0; padding: 0 0 18px; }
 .layout-v7 .board { grid-area: board; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
 .layout-v7 .board:empty { display: none; }
 .board-card { background: var(--panel); border: 1px solid var(--line); border-radius: 22px; padding: 22px 26px; display: flex; flex-direction: column; gap: 6px; }
@@ -403,6 +415,12 @@ main { flex: 1; min-width: 0; background: var(--panel); border: 1px solid var(--
 
 .day-line { font-size: 30px; font-weight: 600; color: var(--accent); text-align: center; margin-bottom: 6px; }
 
+/* Clocks that share a row with other things keep their full width. */
+.layout-b .clock-end, .layout-h .clock-end { width: auto; }
+/* Little room beside the clock: م above the seconds. */
+.big-clock .layout-v5 .clock-end, .big-clock .layout-a .clock-end, .big-clock .layout-v1 .clock-end, .big-clock .layout-v3 .clock-end { flex-direction: column; align-items: flex-start; align-self: flex-end; line-height: 1.15; padding-bottom: 22px; }
+.big-clock .layout-v3 .clock-end { padding-bottom: 34px; }
+
 /* During the iqama countdown the centre panel shows the time left, so the side card would repeat it. */
 #screen.no-next .next-card { display: none; }
 
@@ -410,7 +428,7 @@ main { flex: 1; min-width: 0; background: var(--panel); border: 1px solid var(--
    widen the small ones. Take their content out of the track sizes; they still fill their area. */
 .old-tv #screen:not(.layout-a) main, .old-tv #screen:not(.layout-a) .side-note, .old-tv #screen:not(.layout-a) .band,
 .old-tv #screen:not(.layout-a) .board, .old-tv #screen:not(.layout-a):not(.layout-c) .tiles { width: 0; min-width: 100%; box-sizing: border-box; }
-.old-tv #screen.layout-v4 .mosque, .old-tv #screen.layout-v5 .mosque { width: 0; min-width: 100%; }
+.old-tv #screen.layout-v4 .mosque { width: 0; min-width: 100%; }
 .old-tv #screen.layout-v5 main { min-width: calc(100% - 40px); }
 /* An absolute box in a grid still fills its grid area. */
 .old-tv #screen.layout-c .tiles, .old-tv #screen.layout-c main { position: absolute; top: 0; right: 0; bottom: 0; left: 0; width: auto; min-width: 0; }

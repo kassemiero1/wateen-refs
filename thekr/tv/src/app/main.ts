@@ -284,6 +284,8 @@ function applyLook(l: ThekrConfig['display']['look']) {
   st.setProperty('--ts', String(l.textScale / 100));
   st.setProperty('--es', String(l.explanationScale / 100));
   st.setProperty('--cs', String(l.clockScale / 100));
+  document.documentElement.classList.toggle('big-clock', l.clockScale > 110);
+  document.documentElement.classList.toggle('text-titles', !!l.textTitles);
   st.setProperty('--tls', String(l.tilesScale / 100));
   st.setProperty('--ns', String(l.nameScale / 100));
   st.setProperty('--ls', String((l.logoScale || 100) / 100));

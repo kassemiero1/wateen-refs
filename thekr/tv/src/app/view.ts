@@ -61,6 +61,9 @@ function dots(count: number, active: number) {
   return s + '</div>';
 }
 
+/** The label and title above a religious text; shown only with look.textTitles. */
+const textTitle = (label: string, title: string) => '<div class="text-title">' + chip(label, title) + '</div>';
+
 /** A clearly marked empty slot: no religious text is ever invented. */
 function pendingSlot(title: string, detail: string) {
   return '<div class="pending"><div class="pending-title">' + esc(title) + '</div><div class="pending-text">' + esc(detail) + '</div></div>';
@@ -116,7 +119,7 @@ function contentCard(it: ContentItem, label: string, n: ThekrConfig['display']['
   const big = it.kind === 'dhikr' || it.kind === 'postPrayerAdhkar';
   it = { ...it, text: nd(it.text, n), source: nd(it.source, n), explanationSource: it.explanationSource && nd(it.explanationSource, n), grading: it.grading && nd(it.grading, n) };
   if (phase === 'expl' && hasExpl) {
-    return chip(label, it.title || '') +
+    return textTitle(label, it.title || '') +
       '<div class="content-body expl-step"><div class="expl-of">' + esc(explH) + ' · ' + sourceLine(it) + '</div>' +
       '<div class="fawaid-t big">' + esc(it.explanation!) + '</div><div class="fawaid-s">' + esc(it.explanationSource!) + '</div>' + extra + '</div>';
   }
@@ -124,7 +127,7 @@ function contentCard(it: ContentItem, label: string, n: ThekrConfig['display']['
     ? '<div class="fawaid"><div class="fawaid-h">' + explH + '</div><div class="fawaid-t">' + esc(it.explanation!) + '</div><div class="fawaid-s">' + esc(it.explanationSource!) + '</div></div>'
     : '';
   const next = hasExpl && phase === 'text' ? '<div class="expl-next">يليه: ' + explH + '</div>' : '';
-  return chip(label, it.title || '') +
+  return textTitle(label, it.title || '') +
     '<div class="content-body">' +
     (it.narrator ? '<div class="narrator">' + esc(it.narrator) + '</div>' : '') +
     '<div class="approved-text' + (big ? ' dhikr' : '') + sizeClass(it.text.length) + '">' + esc(it.text) + '</div>' +

@@ -13,12 +13,12 @@ const PARTS: Record<LayoutId, Parts> = {
   d: { name: [56, 3, 48, 5], clock: [60, 10, 40, 14], next: [56, 27, 48, 6], main: [4, 36, 152, 36], times: [4, 76, 152, 11] },
   h: { name: [110, 82, 46, 6], clock: [4, 81, 20, 8], next: [56, 81, 44, 7], main: [4, 4, 152, 73] },
   v1: { name: [21, 5, 48, 6], clock: [25, 15, 40, 18], next: [4, 38, 82, 12], main: [4, 54, 82, 52], times: [4, 110, 82, 46] },
-  v2: { name: [43, 108, 43, 6], clock: [4, 107, 28, 13], next: [36, 117, 50, 9], main: [4, 4, 82, 99], times: [4, 130, 82, 26] },
-  v3: { name: [21, 5, 48, 6], clock: [15, 15, 60, 26], next: [22, 45, 46, 6], main: [4, 55, 82, 71], times: [4, 130, 82, 26] },
-  v4: { name: [46, 153, 40, 5], clock: [64, 143, 22, 9], next: [4, 143, 56, 9], main: [4, 4, 82, 135] },
-  v5: { name: [21, 5, 48, 6], clock: [41, 15, 40, 16], next: [4, 13, 24, 20], main: [6, 38, 78, 88], times: [4, 130, 82, 26] },
-  v6: { name: [21, 4, 48, 5], clock: [70, 50, 16, 6], next: [26, 12, 38, 38], main: [4, 101, 82, 55], times: [4, 58, 82, 39] },
-  v7: { name: [43, 5, 43, 6], clock: [4, 5, 28, 13], next: [36, 15, 50, 9], main: [4, 28, 82, 98], times: [4, 130, 82, 26] },
+  v2: { name: [21, 81, 48, 6], clock: [25, 90, 40, 18], next: [6, 115, 78, 10], main: [4, 4, 82, 73], times: [4, 130, 82, 26] },
+  v3: { name: [21, 5, 48, 6], clock: [15, 15, 60, 26], next: [4, 46, 82, 10], main: [4, 60, 82, 66], times: [4, 130, 82, 26] },
+  v4: { name: [21, 122, 48, 5], clock: [27, 129, 36, 15], next: [4, 147, 82, 9], main: [4, 4, 82, 114] },
+  v5: { name: [21, 5, 48, 6], clock: [20, 14, 50, 24], next: [29, 48, 32, 12], main: [6, 44, 78, 82], times: [4, 130, 82, 26] },
+  v6: { name: [21, 4, 48, 5], clock: [28, 51, 34, 14], next: [26, 12, 38, 38], main: [4, 109, 82, 47], times: [4, 67, 82, 39] },
+  v7: { name: [21, 5, 48, 6], clock: [25, 13, 40, 18], next: [6, 36, 78, 10], main: [4, 50, 82, 76], times: [4, 130, 82, 26] },
 };
 
 const rect = (b: Box, fill: string, r: number, extra = '') => '<rect x="' + b[0] + '" y="' + b[1] + '" width="' + b[2] + '" height="' + b[3] + '" rx="' + r + '" fill="' + fill + '"' + extra + '/>';
@@ -62,7 +62,7 @@ export function tvPicture(layout: LayoutId, theme: ThemeId, clock: string) {
   return '<span class="tvpic theme-' + theme + (upright ? ' up' : '') + '"><svg viewBox="0 0 ' + (upright ? '90 160' : '160 90') + '" aria-hidden="true">' +
     rect(p.name, 'var(--accent)', 1.5) +
     '<text x="' + (cx + cw / 2) + '" y="' + (cy + ch * 0.82) + '" text-anchor="middle" font-size="' + Math.min(ch * 1.05, cw * 0.5) + '" fill="var(--text)">' + clock + '</text>' +
+    rect(p.main, 'var(--panel)', layout === 'v5' ? 30 : 3, LINE) + text(p.main) +
     rect(p.next, 'var(--panel)', layout === 'v6' ? 19 : 2.5, LINE) + rect([nx + nw * 0.25, ny + nh / 2 - 1.3, nw * 0.5, 2.6], 'var(--accent)', 1.2) +
-    rect(p.main, 'var(--panel)', 3, LINE) + text(p.main) +
     (p.times ? times(p.times) : '') + '</svg></span>';
 }

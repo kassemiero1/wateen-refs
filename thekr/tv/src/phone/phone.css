@@ -93,7 +93,7 @@ details.libgrp > summary { cursor: pointer; padding: 10px 2px; }
 .fs-scheherazade { font-family: 'Scheherazade New', serif; font-size: 23px !important; }
 .fs-plex { font-family: 'IBM Plex Sans Arabic', sans-serif; }
 input[type=range] { width: 100%; }
-.logo-prev { display: flex; justify-content: center; padding: 12px; margin-bottom: 10px; border-radius: 14px; background: repeating-conic-gradient(#eee 0 25%, #fff 0 50%) 0 0 / 16px 16px; }
+.logo-prev { display: flex; justify-content: center; padding: 12px; margin-bottom: 10px; border-radius: 14px; background: repeating-conic-gradient(#8d8a83 0 25%, #989590 0 50%) 0 0 / 16px 16px; }
 .logo-prev img { max-height: 110px; max-width: 100%; object-fit: contain; }
 .card h4.sub { margin: 16px 0 6px; font-size: 15px; }
 
