@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { activeOccasions, adhanTexts, contentGroups, dayTexts, defaultSchedulePrefs, timedTexts, pickContent, postPrayerAdhkar, sortStable, type PickContext } from '../src/scheduler.js';
+import { activeOccasions, adhanTexts, contentGroups, dayChoices, dayTexts, occasionText, defaultSchedulePrefs, timedTexts, pickContent, postPrayerAdhkar, sortStable, type PickContext } from '../src/scheduler.js';
 import { importLibrary } from '../src/import.js';
 import { buildDaySchedule } from '../src/schedule.js';
 import { defaultSettings } from '../src/settings.js';
@@ -214,10 +214,31 @@ test('a day has the asked number of texts, the same all day, and other ones the 
 test('a list made by hand shows on its day only, in its order, with what was added by hand', () => {
   const plans = { '2026-12-16': ['h3', 'gone', 'dawn', 'missing'] };
   const a = dayTexts(many, dayOf(16), D, plans, []);
-  assert.deepEqual(names(a), ['h3', 'gone', 'dawn']);
+  assert.deepEqual(names(a), ['h3', 'dawn']); // a hidden text never shows
   assert.equal(a.edited, true);
   assert.ok(a.spare.length > 0 && !a.spare.some((x) => plans['2026-12-16'].includes(x.id)));
   assert.equal(dayTexts(many, dayOf(17), D, plans, []).edited, false);
+});
+
+test('a day whose texts were all hidden goes back to the automatic list', () => {
+  const a = dayTexts(many, dayOf(16), D, { '2026-12-16': ['gone'] }, []);
+  assert.deepEqual(names(a), names(dayTexts(many, dayOf(16), D, undefined, [])));
+  assert.equal(a.edited, false);
+  assert.ok(!dayChoices(many, dayOf(16), []).some((i) => i.id === 'gone'));
+});
+
+test('the small Friday and Ramadan cards show only texts about that day, and change', () => {
+  const list = [
+    it('general', { kind: 'reminder' }), it('jumuah1', { occasions: ['friday'] }), it('jumuah2', { occasions: ['friday'], category: 'virtues' }),
+    it('jumuahHidden', { occasions: ['friday'], status: 'hidden' }), it('fast', { months: [9] }), it('tenDays', { months: [9, 12] }),
+    it('dawnMeal', { months: [9], occasions: ['suhoor'] }), it('long', { months: [9], text: 'ا'.repeat(400) }),
+  ];
+  const seen = (about: 'friday' | 'ramadan', d: [number, number, number], prefs = P) =>
+    [...new Set([9, 10, 11].map((h) => { const x = occasionText(list, about, { ...ctx(R(d[0], d[1], d[2], h, 0)), prefs }); return x && x.id; }))].sort();
+  assert.deepEqual(seen('friday', [2026, 12, 18]), ['jumuah1', 'jumuah2']);
+  assert.deepEqual(seen('friday', [2026, 12, 18], { ...P, categoriesOff: ['virtues'] }), ['jumuah1']);
+  assert.deepEqual(seen('ramadan', [2027, 2, 15]), ['fast']);
+  assert.equal(occasionText([list[0]!], 'friday', ctx(R(2026, 12, 18, 10, 0))), null);
 });
 
 test('texts with their own time are still there beside the day list', () => {

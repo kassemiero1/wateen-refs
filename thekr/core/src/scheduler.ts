@@ -272,17 +272,37 @@ export function dayTexts(all: readonly ContentItem[], day: DaySchedule, prefs: S
     const p = pickContent(groups, period * take + k);
     if (p && !seen.has(p.item.id)) { seen.add(p.item.id); picked.push(p.item); }
   }
-  if (!plan) return { items: picked.slice(0, take), edited: false, spare: picked.slice(take) };
-  // A text the manager put on a day shows that day even if it is hidden or meant for another time.
-  const byId = new Map(all.filter((i) => i.text.trim() && i.source.trim()).concat(inSeries).map((i) => [i.id, i] as const));
-  const items = plan.map((id) => byId.get(id)).filter((x): x is ContentItem => !!x);
+  // A text the manager put on a day shows that day even if it is meant for another time, but
+  // never while it is hidden.
+  const byId = new Map(displayableContent(all).concat(inSeries).map((i) => [i.id, i] as const));
+  const items = (plan || []).map((id) => byId.get(id)).filter((x): x is ContentItem => !!x);
+  if (!plan || !items.length) return { items: picked.slice(0, take), edited: false, spare: picked.slice(take) };
   return { items, edited: true, spare: picked.filter((i) => !plan.includes(i.id)) };
 }
 
-/** What the manager can put on a day: every text that can stand alone, and that day's series. */
+/** What the manager can put on a day: every shown text that can stand alone, and that day's series. */
 export function dayChoices(all: readonly ContentItem[], day: DaySchedule, series: readonly ContentSeries[] = SERIES): ContentItem[] {
-  return all.filter((i) => standsAlone(i) && !!i.text.trim() && !!i.source.trim())
+  return displayableContent(all).filter(standsAlone)
     .concat(seriesItems(all, series, { hijriMonth: day.hijri.month, todayIso: day.date, epochDay: day.epochDay }));
+}
+
+/** Longer texts would not be readable in a small card, and a text is never cut. */
+const MAX_SMALL_CARD_CHARS = 240;
+
+/**
+ * The text for the small card beside Friday's or Ramadan's times, a different one each hour.
+ * Only texts about that occasion, following the manager's hidden texts and switched-off sections.
+ */
+export function occasionText(all: readonly ContentItem[], about: 'friday' | 'ramadan', ctx: PickContext): ContentItem | null {
+  const off = new Set(ctx.prefs.categoriesOff);
+  const occ = activeOccasions(ctx.settings, ctx.prefs, ctx.today, ctx.hijri, ctx.now);
+  const fits = (i: ContentItem) => (about === 'friday'
+    ? !!i.occasions && i.occasions.includes('friday')
+    // Texts shared with another month are about something else, e.g. the ten days of Dhul Hijjah.
+    : !!i.months && i.months.length === 1 && i.months[0] === 9 && (anyTime(i) || i.occasions!.some((o) => occ.has(o))));
+  const items = displayableContent(all, undefined, { hijriMonth: ctx.hijri.month, today: ctx.todayIso })
+    .filter((i) => standsAlone(i) && fits(i) && !(i.category && off.has(i.category)) && i.text.length <= MAX_SMALL_CARD_CHARS);
+  return items.length ? items[Math.floor(ctx.now / 3600000) % items.length]! : null;
 }
 
 /** Texts that show at their own time on this day (e.g. morning adhkar), counted by occasion. */

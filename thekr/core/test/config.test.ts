@@ -27,6 +27,44 @@ test('a broken saved copy falls back to defaults instead of breaking the screen'
   assert.equal(upgradeConfig(bad).display.theme, 'auto');
 });
 
+test('one bad value costs only itself: name, PIN, logo and every other setting stay', () => {
+  const good = defaultConfig();
+  good.rev = 41;
+  good.mosque.name = 'شماء بنت علي السند';
+  good.logo = 'data:image/png;base64,iVBORw0KGgo=';
+  good.system.pinHash = 'hash'; good.system.pinSalt = 'salt';
+  good.settings.prayers.fajr.iqama = { kind: 'offset', minutes: 33 };
+  good.display.look.logoScale = 130;
+  good.dayPlans = { '2026-12-26': ['a'] };
+  good.announcements = [{ id: 'x', title: 'درس', text: 'نص', startDate: '', endDate: '', enabled: true, createdAt: 1 }];
+  assert.deepEqual(validateConfig(good), []);
+  const breakIt: [string, (c: any) => void, (c: any) => void][] = [
+    ['theme', (c) => { c.display.theme = 'neon'; }, (c) => { c.display.theme = 'auto'; }],
+    ['layout', (c) => { c.display.layout.day = 'z9'; }, (c) => { c.display.layout.day = 'a'; }],
+    ['one prayer', (c) => { c.settings.prayers.isha.iqama = { kind: 'sunset' }; }, (c) => { c.settings.prayers.isha = defaultConfig().settings.prayers.isha; }],
+    ['section', (c) => { c.contentPrefs.categoriesOff = ['days', 'new-section']; }, (c) => { c.contentPrefs.categoriesOff = ['days']; }],
+    ['announcement', (c) => { c.announcements.push({ id: 5 }); }, () => {}],
+    ['day plan', (c) => { c.dayPlans.someday = ['a']; }, () => {}],
+    ['notice', (c) => { c.mosque.notice = 7; }, (c) => { c.mosque.notice = ''; }],
+    ['revision', (c) => { c.rev = 'x'; }, (c) => { c.rev = 1; }],
+    ['wrong shapes', (c) => { c.settings.location = null; c.display.sound = 4; }, () => {}],
+  ];
+  for (const [what, hurt, want] of breakIt) {
+    const bad = JSON.parse(JSON.stringify(good));
+    hurt(bad);
+    let told = 0;
+    const got = upgradeConfig(bad, () => { told++; });
+    const expected = JSON.parse(JSON.stringify(good));
+    want(expected);
+    assert.deepEqual(validateConfig(got), [], what);
+    assert.deepEqual(got, expected, what);
+    assert.equal(told, 1, what);
+  }
+  let told = 0;
+  assert.deepEqual(upgradeConfig(JSON.parse(JSON.stringify(good)), () => { told++; }), good);
+  assert.equal(told, 0);
+});
+
 test('every accepted change bumps the revision; rejected ones change nothing', () => {
   const c = defaultConfig();
   const a = ok(applyOp(c, { op: 'mosque', mosque: { name: 'جامع', subtitle: '', notice: 'إغلاق الجوال', khutbahTitle: '', khatib: '' } }, NOW));

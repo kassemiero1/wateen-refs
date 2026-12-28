@@ -39,7 +39,13 @@ let storage: Storage | null = null;
 try { storage = window.localStorage; storage.setItem('thekr.probe', '1'); } catch (e) { storage = null; }
 
 function loadConfig(): ThekrConfig {
-  try { return upgradeConfig(JSON.parse((storage && storage.getItem(CONFIG_KEY)) || 'null')); } catch (e) { return upgradeConfig(null); }
+  try {
+    const saved = (storage && storage.getItem(CONFIG_KEY)) || 'null';
+    return upgradeConfig(JSON.parse(saved), () => {
+      // Keep the copy as it was: the next save replaces it.
+      try { storage!.setItem(CONFIG_KEY + '.original', saved); } catch (e) { /* no room */ }
+    });
+  } catch (e) { return upgradeConfig(null); }
 }
 if (isAndroid && androidService.updateStatus().trial) keepBefore(storage, CONFIG_KEY, __THEKR_VERSION__);
 if (isAndroid && params.get('back')) settingsFromBefore(storage, CONFIG_KEY);
@@ -403,6 +409,11 @@ function fitOnce(box: HTMLElement): boolean {
     let moved = false;
     for (const t of expl) { const cur = size(t); if (cur > 22) { t.style.fontSize = Math.round(cur * 0.9) + 'px'; moved = true; } }
     if (!moved) break;
+  }
+  // Beside a small text card, the large countdown or title gives way before the text does.
+  const large = Array.prototype.slice.call(box.querySelector('.mini-wide') ? box.querySelectorAll('.big-count, .khutbah-title') : []) as HTMLElement[];
+  for (let i = 0; i < 8 && over(); i++) {
+    for (const t of large) { const cur = size(t); if (cur > 64) t.style.fontSize = Math.round(cur * 0.9) + 'px'; }
   }
   for (let i = 0; i < 14 && over(); i++) {
     for (const t of main.concat(expl)) { const cur = size(t); if (cur > 20) t.style.fontSize = Math.round(cur * 0.9) + 'px'; }

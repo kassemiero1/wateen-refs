@@ -393,10 +393,49 @@ export function validateConfig(c: ThekrConfig): ValidationError[] {
   return e;
 }
 
-/** Loads a saved copy, falling back to defaults field by field for anything missing. */
-export function upgradeConfig(raw: unknown): ThekrConfig {
+/**
+ * Loads a saved copy, falling back to defaults field by field for anything missing or not
+ * accepted. Everything else is kept, so one bad value never costs the mosque its name or PIN.
+ * `onMended` is told when something had to be replaced, so the caller can keep the original.
+ */
+export function upgradeConfig(raw: unknown, onMended?: (errors: ValidationError[]) => void): ThekrConfig {
   const r = upgradeChecked(raw);
-  return r.errors.length ? defaultConfig() : r.config;
+  if (!r.errors.length) return r.config;
+  if (!raw || typeof raw !== 'object') return r.config;
+  const mended = mendConfig(r.config);
+  if (onMended) onMended(r.errors);
+  return mended;
+}
+
+/** validateConfig that also answers for values of a completely wrong shape. */
+function safeErrors(c: ThekrConfig): ValidationError[] {
+  try { return validateConfig(c); } catch (e) { return [{ path: '', message: 'الإعدادات تالفة' }]; }
+}
+
+const isPlain = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
+
+/** The nearest accepted value: `value` itself, or else `fallback` with every good part of `value` put in. */
+function mendValue(value: unknown, fallback: unknown, ok: (v: unknown) => boolean): unknown {
+  if (ok(value)) return value;
+  if (Array.isArray(value) && Array.isArray(fallback)) {
+    const good = value.filter((x) => ok([x]));
+    while (good.length && !ok(good)) good.pop();
+    return good.length || !fallback.length ? good : fallback;
+  }
+  if (!isPlain(value) || !isPlain(fallback)) return fallback;
+  let out: Record<string, unknown> = { ...fallback };
+  for (const k of Object.keys(value)) {
+    const v = mendValue(value[k], fallback[k], (x) => ok({ ...out, [k]: x }));
+    if (v !== undefined) out = { ...out, [k]: v };
+  }
+  return out;
+}
+
+function mendConfig(c: ThekrConfig): ThekrConfig {
+  const base = defaultConfig();
+  // A copy with revision 0 counts as empty, so a copy that lost its number still gets one.
+  if (!(Number.isInteger(c.rev) && c.rev >= 0)) c = { ...c, rev: 1 };
+  return mendValue(c, base, (v) => safeErrors(v as ThekrConfig).length === 0) as ThekrConfig;
 }
 
 /** Like upgradeConfig, but says what is wrong instead of falling back to defaults. */
@@ -440,7 +479,7 @@ export function upgradeChecked(raw: unknown): { config: ThekrConfig; errors: Val
     system: { ...d.system, ...(r.system || {}) },
     settings: r.settings ? { ...d.settings, ...r.settings } : d.settings,
   } as ThekrConfig;
-  return { config: c, errors: validateConfig(c) };
+  return { config: c, errors: safeErrors(c) };
 }
 
 /** A backup file for the phone: everything except the PIN, sessions and pairing link. */

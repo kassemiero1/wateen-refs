@@ -2,7 +2,7 @@
 // strings, so the same code runs in tests and on the TV.
 
 import {
-  activeAnnouncements, allContent, buildDaySchedule, computeState, adhanTexts, waitTexts, contentGroups, iqamaChanges, lessonsOn, tarawihTonight, activeDayCards, devModeStatus, linkedTafsir, displayableContent,
+  activeAnnouncements, allContent, buildDaySchedule, computeState, adhanTexts, waitTexts, contentGroups, occasionText, iqamaChanges, lessonsOn, tarawihTonight, activeDayCards, devModeStatus, linkedTafsir, displayableContent,
   lastThirdOfNight, pickContent, postPrayerAdhkar, CATEGORY_NAMES_AR, OCCASION_NAMES_AR, PRAYER_NAMES_AR, themeFor, layoutFor, DAY,
   type ContentItem, type DisplayState, type PrayerId, type ThekrConfig, type ThemeId,
 } from '../../../core/src/index.js';
@@ -164,18 +164,16 @@ function normalCards(inp: ViewInput, st: DisplayState): Card[] {
   const t = (ms: number) => timeText(ms, off, c.display.clock24, n);
 
   if (today.ramadan && now >= today.prayers.fajr.adhan && now < today.prayers.maghrib.adhan) {
+    const text = occasionCard(inp, st, 'ramadan');
     const rDay = st.hijri.month === 9 ? st.hijri.day : null;
-    const ramadanContent = displayableContent(allContent(c), 'reminder', { hijriMonth: st.hijri.month });
     cards.push({
       key: 'ramadan',
       html: chip('رمضان', rDay ? 'اليوم ' + digits(rDay, n) + ' من رمضان' : '') +
-        '<div class="center-stack"><div class="lead">الإفطار (أذان المغرب) بعد</div><div class="num big-count accent" data-count="' + today.prayers.maghrib.adhan + '">' +
+        '<div class="center-stack"><div class="lead">الإفطار (أذان المغرب) بعد</div><div class="num big-count' + (text ? ' with-text' : '') + ' accent" data-count="' + today.prayers.maghrib.adhan + '">' +
         countdown(today.prayers.maghrib.adhan - now, n) + '</div></div>' +
-        '<div class="grid3"><div class="mini"><div class="mini-h">الفجر (الإمساك)</div><div class="num mini-v">' + t(today.prayers.fajr.adhan) + '</div></div>' +
+        '<div class="grid2"><div class="mini"><div class="mini-h">الفجر (الإمساك)</div><div class="num mini-v">' + t(today.prayers.fajr.adhan) + '</div></div>' +
         '<div class="mini"><div class="mini-h">إقامة العشاء والتراويح</div><div class="num mini-v">' + t(today.prayers.isha.iqama) + '</div></div>' +
-        '<div class="mini"><div class="mini-h">محتوى رمضان</div>' + (ramadanContent.length
-          ? '<div class="mini-text approved-text">' + esc(ramadanContent[0]!.text) + '</div>'
-          : '<div class="mini-text pending-inline">' + PLACEHOLDER_NOTE + '</div>') + '</div></div>',
+        text + '</div>',
     });
   }
 
@@ -265,24 +263,30 @@ function lastThirdFor(inp: ViewInput, st: DisplayState): number {
 }
 
 /** Middle of the night between Maghrib and Fajr (shown as information only). */
+/** The small card under Friday's or Ramadan's times: one text with its source, or nothing. */
+function occasionCard(inp: ViewInput, st: DisplayState, about: 'friday' | 'ramadan'): string {
+  const n = inp.config.display.numerals;
+  const it = occasionText(allContent(inp.config), about, pickCtx(inp, st));
+  if (!it) return '';
+  return '<div class="mini mini-wide"><div class="mini-text approved-text">' + esc(nd(it.text, n)) + '</div><div class="mini-src">' +
+    sourceLine({ ...it, source: nd(it.source, n), grading: it.grading && nd(it.grading, n) }) + '</div></div>';
+}
+
 function fridayHtml(inp: ViewInput, st: DisplayState, live: boolean) {
   const c = inp.config;
   const n = c.display.numerals;
   const off = c.settings.location.utcOffsetMinutes;
   const t = (ms: number) => timeText(ms, off, c.display.clock24, n);
   const slot = st.today.prayers.dhuhr;
-  const reminders = displayableContent(allContent(c), 'reminder', { hijriMonth: st.hijri.month });
   const title = c.mosque.khutbahTitle.trim();
   return chip(live ? 'خطبة الجمعة' : 'يوم الجمعة', live ? 'الإقامة بعد ' + countdown(slot.iqama - inp.now, n) : '') +
     '<div class="center-stack friday">' +
     (title ? '<div class="sub-lead">موضوع الخطبة</div><div class="khutbah-title">' + esc(title) + '</div>' : '<div class="khutbah-title">' + (live ? 'الإنصات للخطبة' : 'صلاة الجمعة') + '</div>') +
     (c.mosque.khatib.trim() ? '<div class="sub-lead">الخطيب: ' + esc(c.mosque.khatib) + '</div>' : '') +
-    '</div><div class="grid3">' +
+    '</div><div class="grid2">' +
     '<div class="mini"><div class="mini-h">الأذان والخطبة</div><div class="num mini-v">' + t(slot.adhan) + '</div></div>' +
     '<div class="mini"><div class="mini-h">الإقامة</div><div class="num mini-v">' + t(slot.iqama) + '</div></div>' +
-    '<div class="mini"><div class="mini-h">تذكير</div>' + (reminders.length
-      ? '<div class="mini-text approved-text">' + esc(reminders[0]!.text) + '</div>'
-      : '<div class="mini-text pending-inline">' + PLACEHOLDER_NOTE + '</div>') + '</div></div>';
+    occasionCard(inp, st, 'friday') + '</div>';
 }
 
 function prayerName(id: PrayerId, jumuah: boolean) {

@@ -73,7 +73,12 @@ export function createThekrService(opts: ServiceOptions) {
   function loadBackup() {
     for (const file of backupFiles) {
       try {
-        const c = upgradeConfig(JSON.parse(fs.readFileSync(file, 'utf8')));
+        const saved = fs.readFileSync(file, 'utf8');
+        const c = upgradeConfig(JSON.parse(saved), (errors) => {
+          log('mended settings in ' + file + ': ' + errors.map((x) => x.path).join(', '));
+          // Keep the copy as it was: the next save replaces it.
+          try { fs.writeFileSync(file + '.original', saved); } catch (e) { /* read-only place */ }
+        });
         if (validateConfig(c).length === 0 && c.rev > state.config.rev) {
           state.config = c;
           log('loaded backup rev ' + c.rev + ' from ' + file);

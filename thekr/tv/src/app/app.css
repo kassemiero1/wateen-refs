@@ -67,6 +67,7 @@ main { flex: 1; min-width: 0; background: var(--panel); border: 1px solid var(--
 .adhan-name { font-size: 260px; font-weight: 600; line-height: 1.1; }
 .iqama-count { font-size: 300px; font-weight: 300; line-height: 1.05; letter-spacing: 6px; }
 .big-count { font-size: 230px; font-weight: 300; line-height: 1.05; letter-spacing: 4px; }
+.big-count.with-text { font-size: 150px; }
 .muted-line { font-size: 30px; color: var(--muted); }
 .ann-title { font-size: 72px; font-weight: 600; line-height: 1.35; }
 .ann-text { font-size: 42px; line-height: 1.6; color: var(--soft); max-width: 1050px; }
@@ -81,12 +82,16 @@ main { flex: 1; min-width: 0; background: var(--panel); border: 1px solid var(--
 .pending-text { font-size: 28px; line-height: 1.6; color: var(--muted); max-width: 900px; }
 .pending-inline { color: var(--muted); font-size: 24px !important; border: 2px dashed var(--line); border-radius: 12px; padding: 6px 12px; display: inline-block; }
 .grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
+.grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
+.grid2 .mini { padding: 12px 24px; }
 .grid4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 20px; }
 .mini { background: var(--card); border-radius: 20px; padding: 22px 26px; }
 .mini-h { font-size: 22px; color: var(--muted); }
 .mini-v { font-size: 44px; font-weight: 500; }
 .mini-text { font-size: 28px; line-height: 1.5; color: var(--soft); }
-.mini-text.approved-text { font-size: 30px; }
+.grid2 .mini .mini-text.approved-text { font-size: 36px; max-width: none; }
+.mini-wide { grid-column: 1 / -1; text-align: center; }
+.mini-src { font-size: 22px; line-height: 1.5; color: var(--muted); }
 .point { background: var(--card); border-radius: 24px; border-top: 6px solid var(--accent); padding: 26px 24px; display: flex; flex-direction: column; gap: 10px; }
 .point-h { font-size: 28px; font-weight: 600; color: var(--accent); }
 .point-v { font-size: 46px; font-weight: 500; color: var(--soft); text-align: right; }
@@ -259,6 +264,9 @@ main { flex: 1; min-width: 0; background: var(--panel); border: 1px solid var(--
 .layout-d .tile-sub { font-size: 18px; }
 #screen.layout-d.tight .clock .hm { font-size: 120px; }
 .layout-d .iqama-count, .layout-d .big-count { font-size: 140px; }
+/* A short, wide panel: the text sits beside the two times instead of under them. */
+.layout-d .grid2 { grid-template-columns: 1fr 1fr 2.6fr; }
+.layout-d .mini-wide { grid-column: auto; }
 #screen.layout-d.tight .hijri { font-size: 24px; }
 #screen.layout-d.tight .greg-line { display: none; }
 
@@ -436,4 +444,10 @@ main { flex: 1; min-width: 0; background: var(--panel); border: 1px solid var(--
 
 /* No CSS grid at all (class set in main.ts): rows of equal boxes instead. */
 .no-grid .tiles, .no-grid .grid3, .no-grid .grid4 { display: flex; }
+.no-grid .grid2 { display: flex; flex-wrap: wrap; }
+.no-grid .grid2 > * { flex: 1 1 40%; min-width: 0; }
+.no-grid .grid2 > .mini-wide { flex-basis: 100%; }
+.no-grid .layout-d .grid2 { flex-wrap: nowrap; }
+.no-grid .layout-d .grid2 > * { flex: 1 1 0; }
+.no-grid .layout-d .grid2 > .mini-wide { flex: 2.6 1 0; }
 .no-grid .tiles > *, .no-grid .grid3 > *, .no-grid .grid4 > * { flex: 1 1 0; min-width: 0; }

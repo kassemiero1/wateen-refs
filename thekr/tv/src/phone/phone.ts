@@ -1188,7 +1188,7 @@ async function action(a: string, el: HTMLElement) {
       const sh = S.sheet;
       const dayIds = sh && sh.day ? dayTextsOf(sh.day).items.map((i) => i.id).filter((x) => x !== item.id) : [];
       const ok = await op({ op: 'content.upsert', item }, item.status === 'active' ? 'حُفظ ويظهر على الشاشة' : 'حُفظ (مخفي)');
-      if (ok && sh && sh.day) { // written from a day's list
+      if (ok && sh && sh.day && item.status === 'active') { // written from a day's list
         if (sh.swap === null || sh.swap === undefined) dayIds.unshift(item.id); else dayIds[sh.swap] = item.id;
         await saveDay(dayIds, 'أُضيف إلى هذا اليوم');
       }
